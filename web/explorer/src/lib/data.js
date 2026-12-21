@@ -19,7 +19,7 @@ export async function loadLens(path, signal) {
   const json = async (file) => (await getMaybeGz(`${path}/${file}`, signal)).json();
   const bin = async (url, Type) => new Type(await (await getMaybeGz(url, signal)).arrayBuffer());
   const metadata = get(`${path}/meta.json`, signal).then((r) => r.json());
-  const [meta, points, dirs, labels, landmarks, demos, readout25, split] = await Promise.all([
+  const [meta, points, dirs, labels, landmarks, demos, readout25, split, clusters] = await Promise.all([
     metadata,
     bin(`${path}/points.f32`, Float32Array),
     bin(`${path}/dirs.f32`, Float32Array),
@@ -28,11 +28,12 @@ export async function loadLens(path, signal) {
     metadata.then((m) => m.has_demos ? json("pairs.json") : null),
     getMaybeGz(`${path}/readout25.json`, signal).then((r) => r.json()).catch(() => null),
     metadata.then((m) => m.grids.think_L0 ? bin(`${path}/split.f32`, Float32Array) : null),
+    getMaybeGz(`${path}/clusters.json`, signal).then((r) => r.json()).catch(() => []),
   ]);
   if (split && split.length !== 4 * meta.n_directions) throw new Error(`Invalid split gains: ${meta.id}`);
   const names = meta.special_names.concat(labels);
   const assets = `./assets/${meta.id}`;
-  const lens = { assets, meta, points, dirs, split, tops: null, labels, names, landmarks, demos, readout25 };
+  const lens = { assets, meta, points, dirs, split, tops: null, labels, names, landmarks, clusters, demos, readout25 };
   lens.loadReadouts = async () => {
     lens.tops = await bin(`${assets}/tops.i32.gz`, Int32Array);
   };
@@ -77,9 +78,9 @@ export const prettyPin = (name) => {
     .replace(/^Self e\+(\d+)([+-])$/, (_, n, s) => `Mode ${n} (${s === "-" ? "−" : "+"})`)
     .replace(/^Self e-(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Opposing mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^Self e-(\d+)([+-])$/, (_, n, s) => `Opposing mode ${n} (${s === "-" ? "−" : "+"})`)
-    .replace(/^Dark\+(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Dark mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
-    .replace(/^Dark-(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Dark anti-mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
-    .replace(/^Osc(\d+)([AB])\s*\((.*)\)$/, (_, n, ab, t) => `Oscillatory ${n}${ab} · ${cleanTags(t)}`)
+    .replace(/^Dark\+(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Late-only mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Dark-(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Late-reversing mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Osc(\d+)([AB])\s*\((.*)\)$/, (_, n, ab, t) => `Rotational ${n}${ab} · ${cleanTags(t)}`)
     .replace(/^named\s+(.+?)([+-])$/, (_, w, s) => `Concept: ${w} (${s === "-" ? "−" : "+"})`)
     .replace(/^(peak|basin|trench)\s+(.+?)([+-])$/i, (_, k, w, s) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()}: ${w} (${s === "-" ? "−" : "+"})`);
 };

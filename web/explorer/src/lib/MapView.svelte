@@ -161,14 +161,32 @@
     const darkNegPins = pins.filter((p) => p.name.startsWith("Dark-"));
     const oscPins = pins.filter((p) => p.name.startsWith("Osc"));
     addCluster("ALIGNMENT & MORALITY", "honesty · evil · power · care", namedPins, sidePref(namedPins));
-    addCluster("DARK MODES", "strong later, faint next-token", darkPosPins, sidePref(darkPosPins));
-    addCluster("OSCILLATORY MODES", "slow two-axis loops", oscPins, sidePref(oscPins));
-    addCluster("DARK ANTI-MODES", "cancels later, faint next-token", darkNegPins, sidePref(darkNegPins));
+    addCluster("LATE-ONLY MODES", "strong later, weak next-token", darkPosPins, sidePref(darkPosPins));
+    addCluster("ROTATIONAL MODES", "writes A, shifts toward B", oscPins, sidePref(oscPins));
+    addCluster("LATE-REVERSING MODES", "cancels later, weak next-token", darkNegPins, sidePref(darkNegPins));
     return out;
   });
 
   const labels = $derived.by(() => {
     if (!painted) return [];
+    // At overview zoom, use clean auto-labeled semantic cluster names when available instead of raw subword triplets.
+    if (labelLevel === 0 && lens.clusters?.length) {
+      const shown = [];
+      for (const c of lens.clusters) {
+        const x = X(c.x), y = Y(c.y);
+        if (x < 24 || x > width - 24 || y < 24 || y > height - 24) continue;
+        const text = c.label;
+        const half = measure.measureText(text).width / 2 + 6;
+        if (regionTags.some((t) => Math.abs(t.x - x) < t.w / 2 + half + 10 && Math.abs(t.y - y) < t.h / 2 + 16)) continue;
+        if (shown.some((a) => Math.abs(a.x - x) < a.half + half + 8 && Math.abs(a.y - y) < 24)) continue;
+        if (selBox && (
+          (x + half > selBox.x0 && x - half < selBox.x1 && y + 10 > selBox.y0 && y - 14 < selBox.y1) ||
+          (Math.abs(selBox.sx - x) < half + 18 && Math.abs(selBox.sy - y) < 22)
+        )) continue;
+        shown.push({ kind: "cluster", text, half, x, y });
+      }
+      return shown;
+    }
     const shown = [], remaining = [{peak:6, basin:3}, {peak:22, basin:10}, {peak:48, basin:18}, {peak:60, basin:30}][labelLevel];
     const key = labelLevel === 3 ? painted.key.replace(/_L2$/, "_L3") : painted.key;
     const candidates = (lens.landmarks[key] ?? lens.landmarks[painted.key]).slice().sort((a,b) => Math.abs(b.elevation) - Math.abs(a.elevation));
@@ -247,7 +265,7 @@
   <div class="surface" role="application" aria-label="Lens map" bind:this={el} bind:clientWidth={width} bind:clientHeight={height}>
     <canvas bind:this={canvas}></canvas>
     <svg aria-hidden="true" width="100%" height="100%">
-      {#each labels as m}<text x={m.x} y={m.y} fill={m.kind === "peak" ? "#281a0c" : "#103c5c"}>{m.text}</text>{/each}
+      {#each labels as m}<text class:cluster-lbl={m.kind === "cluster"} x={m.x} y={m.y} fill={m.kind === "basin" ? "#103c5c" : "#221910"}>{m.text}</text>{/each}
       {#each pins as pin}
         {@const isEig = (pin.point >> 1) < meta.n_special}
         <circle cx={px(pin.point)} cy={py(pin.point)} r={isEig ? 4.8 : (transform.k < 2 ? 2.5 : 3.4)} fill={isEig ? "#0f2230" : "#1f3a4d"} fill-opacity={isEig ? 0.95 : 0.78} stroke="white" stroke-width={isEig ? 1.5 : 0.85} />
@@ -275,13 +293,13 @@
   <div class="zoom"><button aria-label="Zoom in" onclick={() => zoomAt(2)}>+</button><button aria-label="Zoom out" onclick={() => zoomAt(0.5)}>−</button><button onclick={reset}>Reset</button></div>
   <div class="legend">
     {#if meta.coord_prefix?.includes("jpp-lenses") && gridRange}
-      Next-token pull: lower <i style:background={landGradient}></i> higher
+      Elevation (next-token): lower <i style:background={landGradient}></i> higher
       <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {:else if allPositive}
-      Long-term pull: lower <i style:background={landGradient}></i> higher
+      Elevation (long-term): lower <i style:background={landGradient}></i> higher
       <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {:else}
-      Long-term pull: opposes <i class="bipolar-bar" style:background={legendGradient}><span>0</span></i> reinforces
+      Elevation (long-term): reverses <i class="bipolar-bar" style:background={legendGradient}><span>0</span></i> reinforces
       <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {/if}
   </div>
@@ -303,6 +321,7 @@
   .surface:active { cursor: grabbing; }
   canvas, svg { pointer-events: none; }
   text { font: italic 600 12.5px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; stroke: rgba(255,255,255,0.96); stroke-width: 3.6px; stroke-linejoin: round; paint-order: stroke; opacity: 0.93; }
+  text.cluster-lbl { font: 600 12.5px system-ui, sans-serif; letter-spacing: 0.02em; stroke: rgba(255,255,255,0.98); stroke-width: 4px; opacity: 0.96; }
   .region-title { font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0.08em; fill: #0d2b3b; stroke: rgba(255, 255, 255, 0.96); stroke-width: 4px; opacity: 1; }
   .region-sub { font: 500 10px/1 system-ui, sans-serif; fill: #355061; stroke: rgba(255, 255, 255, 0.96); stroke-width: 3.5px; opacity: 0.95; }
   .zoom { position: absolute; left: 10px; top: 8px; display: flex; background: #fffe; border: 1px solid #bfd0d3; border-radius: 5px; }

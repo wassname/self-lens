@@ -110,12 +110,12 @@ handle.remove()`);
 {#if !footerOnly}
 <aside class="readout">
   <div class="head-line"><b>{name}</b>
-    <input class="coord" type="text" readonly value={coord} size={Math.min(Math.max(coord.length, 32), 56)} onclick={(e) => e.currentTarget.select()} title="Canonical HuggingFace-style lens URI coordinate (unique across lenses & versions)" aria-label="Direction coordinate" />
+    <input class="coord" type="text" readonly value={coord} onclick={(e) => e.currentTarget.select()} title="Canonical HuggingFace-style lens URI coordinate (unique across lenses & versions)" aria-label="Direction coordinate" />
     <button class="copy-coord" onclick={copyCoord}>{copiedCoord ? "Copied!" : "Copy coord"}</button>
     {#if isJpp}
-      <span class="gain-pill" title={`Next-token sensitivity ${(gNow.gain / 1000).toFixed(2)} (map range ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Next-token pull: <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
+      <span class="gain-pill" title={`Map elevation: next-token Jacobian norm ${(gNow.gain / 1000).toFixed(2)} (map range ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Elevation: <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
     {:else}
-      <span class="gain-pill" title={`Long-horizon self-reinforcement ${fmt(gNow)} ×10⁻³ (same pull on both + and − poles of this axis)${gridRange ? `; single-word range ${gridRange[0] >= 0 ? "+" : ""}${gridRange[0].toFixed(0)}..+${gridRange[1].toFixed(0)} ×10⁻³` : ""}`}>Long-term pull: <b>{gNow.gain >= 0 ? "+" : ""}{gNow.gain.toFixed(1)}</b></span>
+      <span class="gain-pill" title={`Map elevation: signed response along the write 64–128 tokens later (${fmt(gNow)} ×10⁻³; same elevation on + and − poles of this axis)${gridRange ? `; single-word range ${gridRange[0] >= 0 ? "+" : ""}${gridRange[0].toFixed(0)}..+${gridRange[1].toFixed(0)}` : ""}`}>Elevation: <b>{gNow.gain >= 0 ? "+" : ""}{gNow.gain.toFixed(1)}</b></span>
     {/if}
     {#if r25}<button class="more-toks" onclick={() => (showAll25 = !showAll25)}>{showAll25 ? "Show top 6" : "Show top 25"}</button>{/if}
   </div>
@@ -150,8 +150,8 @@ handle.remove()`);
 {/if}
 
 <style>
-  .head-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .coord { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 1px 6px; font-size: 12px; color: #192f40; }
+  .head-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .coord { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 2px 6px; font-size: 12px; color: #192f40; flex: 1 1 240px; min-width: 0; max-width: 410px; }
   .copy-coord { font-size: 11px; padding: 2px 7px; border: 1px solid #bfd0d3; border-radius: 4px; background: white; cursor: pointer; }
   .copy-coord:hover { background: #e8f3f2; }
   .more-toks { font-size: 11px; padding: 2px 7px; margin-left: 2px; border: 1px solid #9eb8be; border-radius: 4px; background: #fff; color: #0f4c5c; font-weight: 600; cursor: pointer; }
@@ -159,9 +159,9 @@ handle.remove()`);
   .gain-pill { font-size: 0.92em; color: #2b4454; cursor: help; }
   .footer-card { margin-top: 0.2em; background: #f6f9f9; }
   #pytorch-code { margin-top: 0.45em; }
-  .py-toggle { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 6px 12px; background: #fff; border: 1px solid #b8cdd1; border-radius: 5px; font-weight: 600; color: #0f4c5c; cursor: pointer; user-select: none; }
+  .py-toggle { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; max-width: 100%; padding: 6px 12px; background: #fff; border: 1px solid #b8cdd1; border-radius: 5px; font-weight: 600; color: #0f4c5c; cursor: pointer; user-select: none; }
   .py-toggle:hover { background: #e8f3f2; border-color: #7eaab3; }
-  .py-toggle code { font-weight: 500; font-size: 12px; background: #f2f7f8; padding: 1px 5px; border-radius: 3px; color: #192f40; }
+  .py-toggle code { font-weight: 500; font-size: 12px; background: #f2f7f8; padding: 1px 5px; border-radius: 3px; color: #192f40; overflow-wrap: anywhere; }
   .py-hw { font-weight: 400; font-size: 11.5px; color: #52697a; }
   .py-code { background: #16222c; color: #e6eef5; border-radius: 6px; padding: 11px 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; overflow-x: auto; }
   .py-code :global(.py-c) { color: #7e98ad; font-style: italic; }

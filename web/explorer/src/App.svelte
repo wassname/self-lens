@@ -105,7 +105,7 @@
     const coord = shortCoord(lens, p);
     const words = (x) => esc(x.map((t) => t.trim() || JSON.stringify(t)).join(" · "));
     const label = pinName ? prettyPin(pinName) : JSON.stringify(lens.names[d]) + (s > 0 ? " +" : " −");
-    const head = `<b>${esc(label)}</b> <code>${esc(coord)}</code> · pull ${g.gain >= 0 ? "+" : ""}${g.gain.toFixed(1)}`;
+    const head = `<b>${esc(label)}</b> <code>${esc(coord)}</code> · elev ${g.gain >= 0 ? "+" : ""}${g.gain.toFixed(1)}`;
     if (!r) return `${head} · <i>Loading words…</i>`;
     return `${head} · <b>Later:</b> ${words(r.self.plus)} · <b>Direct:</b> ${words(r.readout.plus)}`;
   }
@@ -158,7 +158,7 @@
         }
         const signStr = s ? "−" : "+";
         const coord = shortCoord(lens, pt);
-        mapOnly.push({ hasReply: false, label: `◎ ${JSON.stringify(lens.names[d])}${signStr} · ${coord} · map only · pull ${gain(lens, d, variant).gain.toFixed(1)}`, go: () => pickPoint(pt) });
+        mapOnly.push({ hasReply: false, label: `◎ ${JSON.stringify(lens.names[d])}${signStr} · ${coord} · map only · elev ${gain(lens, d, variant).gain.toFixed(1)}`, go: () => pickPoint(pt) });
       }
     }
     return [...withReplies, ...replyHits, ...mapOnly];

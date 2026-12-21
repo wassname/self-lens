@@ -51,7 +51,6 @@
     <select value={qkey} onchange={(e) => (q = demos.qkeys.indexOf(e.currentTarget.value))} aria-label="Question">
       {#each questions as name}<option value={name}>{prettyQ(name)}</option>{/each}
     </select>
-    <strong>{demos.questions[demos.qkeys.indexOf(qkey)]}</strong>
     <span class="ctrl-right">
       <button class="layout-btn" class:hl-active={highlightOn} onclick={() => (highlightOn = !highlightOn)} title="Underline words linked to this direction (teal = positive, red dotted = negative) in thinking and reply">
         {#if highlightOn}Highlights: <span class="hl-k-pos">{totalPosHits}+</span> <span class="hl-k-neg">{totalNegHits}−</span>{:else}Highlights: off{/if}
@@ -61,6 +60,7 @@
       </button>
     </span>
   </div>
+  <div class="q-bubble"><span class="q-tag">Prompt</span><p>{demos.questions[demos.qkeys.indexOf(qkey)]}</p></div>
   {#if steered}
     {#if sideBySide}
       <div class="cols">
@@ -121,7 +121,10 @@
 </section>
 
 <style>
-  .ctrl-right { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  .ctrl-right { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .q-bubble { margin: 0.25em 0 0.55em; padding: 0.6em 0.9em; background: #f2f6f8; border: 1px solid #d5e2e6; border-left: 3px solid #2b6b7d; border-radius: 6px; }
+  .q-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2b6b7d; margin-bottom: 2px; }
+  .q-bubble p { margin: 0; font-size: 0.95em; line-height: 1.45; color: #192f40; max-width: 82ch; }
   .layout-btn { font-size: 12px; padding: 2px 8px; border: 1px solid #bfd0d3; border-radius: 4px; background: white; white-space: nowrap; cursor: pointer; }
   .layout-btn:hover { background: #eff6f5; }
   .layout-btn.hl-active { border-color: #8ab8b3; color: #0f524c; background: #f3faf9; }

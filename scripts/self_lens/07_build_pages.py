@@ -63,7 +63,7 @@ def build_pages(src_dir: Path, out_dir: Path) -> None:
                 shutil.copy2(p, d_dst / name)
 
         # Large / JSON web-fetched files gzipped (data.js loads .gz natively via DecompressionStream)
-        for name in ("points.f32", "dirs.f32", "pairs.json", "readout25.json", "landmarks.json", "split.f32"):
+        for name in ("points.f32", "dirs.f32", "pairs.json", "readout25.json", "landmarks.json", "clusters.json", "split.f32"):
             p = d_src / name
             if p.exists():
                 copy_gz(p, d_dst / f"{name}.gz")
