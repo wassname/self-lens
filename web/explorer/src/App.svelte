@@ -10,7 +10,7 @@
   import content from "./content.md?raw";
 
   let manifest = $state(null), lensId = $state(""), lens = $state.raw(null), ready = $state(false), error = $state("");
-  let variant = $state("full"), keepJunk = $state(true), query = $state(""), family = $state("all");
+  let variant = $state("full"), keepJunk = $state(true), query = $state(""), family = $state("all"), mobileFilters = $state(false);
   let point = $state(null), pin = $state(null), q = $state(0);
 
   const allPins = $derived(lens?.demos?.pins ?? []);
@@ -196,6 +196,7 @@
   const appendix = $derived(lens ? marked.parse(content.replaceAll("{{title}}", lens.meta.title).replaceAll("{{n}}", lens.meta.n_directions.toLocaleString()).replaceAll("{{sv1}}", lens.meta.sv1_note).replaceAll("{{readout}}", lens.meta.readout_name)) : "");
 </script>
 
+<div class="shell">
 <div class="upper">
 <nav class="tabs">
   {#if manifest?.lenses?.length}
@@ -212,19 +213,22 @@
     <option value="prose">Prose-only lens</option>
   </select>
   {/if}
-  <div class="search"><input type="search" bind:value={query} placeholder="Search concepts, modes, or replies…" aria-label="Search" />
+  <div class="search" class:mob-open={mobileFilters}><input type="search" bind:value={query} placeholder="Search concepts, modes, or replies…" aria-label="Search" />
     {#if results.length}<div class="results">{#each results as r}<button class:has-reply={r.hasReply} onclick={() => { r.go(); query = ""; }}>{r.label}</button>{/each}</div>{/if}</div>
+  <button class="mob-filter-btn" class:active={mobileFilters} onclick={() => (mobileFilters = !mobileFilters)} aria-expanded={mobileFilters}>{mobileFilters ? "Done" : "Search"}</button>
   <button popovertarget="help">About</button>
 </nav>
 {#if lens}
 <div class="subtitle">
   <span class="sub-text">
   {#if lens.meta.coord_prefix?.includes("jpp-lenses") || lens.meta.coord_prefix?.startsWith("jpp:")}
-    <b>Qwen3.6-27B J++ Lens (next-token baseline).</b> Standard single-step Jacobian directions for comparison. Click any dot to read its steered reply.
+    <b>Qwen3.6-27B J++ Lens</b>
   {:else}
-    <b>Qwen3.6-27B steering map.</b> Click any dot to see how that direction changes the model's thinking and reply.
+    <b>Qwen3.6-27B steering map</b>
   {/if}
+  <a class="site-url" href={shareHash || "#"} title="Live explorer link">wassname.github.io/self-lens</a>
   </span>
+  <div class="sub-controls" class:mob-open={mobileFilters}>
   {#if hasHubs}
     <label class="layer-pick" title="Filter demo dots on the map by mode family">
       <span>Show:</span>
@@ -247,6 +251,7 @@
   {:else if groupDatasets.length === 1}
     <span class="layer-pick"><span>Layer:</span> <b>{groupDatasets[0].layer_label ?? lens.meta.layer}</b></span>
   {/if}
+  </div>
 </div>
 {/if}
 {#if error}<p class="error">{error}</p>
@@ -269,3 +274,4 @@
   {/if}
   <div id="help" popover="auto">{@html appendix}</div>
 {/if}
+</div>

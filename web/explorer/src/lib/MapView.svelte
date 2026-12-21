@@ -13,10 +13,11 @@
   const { points, meta } = untrack(() => lens);
   const [x0, y0, x1, y1] = meta.bounds;
   const isNarrow = $derived(width < 560);
-  const fit = $derived((isNarrow ? 0.68 : 0.84) * Math.min(width / (x1 - x0), height / (y1 - y0)));
+  const fit = $derived((isNarrow ? 0.80 : width <= 900 ? 0.76 : 0.83) * Math.min(width / (x1 - x0), height / (y1 - y0)));
   let transform = $state.raw(zoomIdentity);
   const cx = $derived((x0+x1)/2 + (transform.invertX(width/2) - width/2) / fit);
-  const cy = $derived((y0+y1)/2 - (isNarrow ? (y1 - y0) * 0.11 : 0) - (transform.invertY(height/2) - height/2) / fit);
+  const cyShift = $derived(isNarrow ? 0.08 : width <= 900 ? 0.095 : 0.015);
+  const cy = $derived((y0+y1)/2 - (y1 - y0) * cyShift - (transform.invertY(height/2) - height/2) / fit);
   const scale = $derived(fit * transform.k);
   const labelLevel = $derived(transform.k < 2 ? 0 : transform.k < 2 ** 2.2 ? 1 : transform.k < 2 ** 3.2 ? 2 : 3);
   const level = $derived(Math.min(labelLevel, 2)); // L3 finds finer extrema on the same L2 terrain.
@@ -81,21 +82,12 @@
     }
   });
 
-  const selection = $derived(selected == null ? "" : prettyPin(pins.find((p) => p.point === selected)?.name)
-    ?? `${JSON.stringify(lens.names[selected >> 1])} (${selected & 1 ? "−" : "+"})`);
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = "600 13px system-ui, sans-serif";
-  const selBox = $derived.by(() => {
-    if (selected == null) return null;
-    const sx = px(selected), sy = py(selected);
-    const pw = Math.min(measure.measureText(`Selected: ${selection}`).width + 26, Math.min(width * 0.55, 440));
-    const left = sx > width / 2, below = sy < 44;
-    return { sx, sy, left, below, x0: left ? sx - pw - 10 : sx + 8, x1: left ? sx - 8 : sx + pw + 10, y0: below ? sy + 4 : sy - 34, y1: below ? sy + 36 : sy - 2 };
-  });
+  const selPt = $derived(selected == null ? null : { sx: px(selected), sy: py(selected) });
 
-  // Direct cartographic region callouts placed OUTSIDE each cluster's dots with leader lines and zero collisions.
+  // Direct cartographic region callouts placed OUTSIDE each cluster's dots with non-crossing leader lines.
   const regionTags = $derived.by(() => {
-    if (isNarrow) return [];
     const pct = (arr, q) => {
       const s = arr.slice().sort((a, b) => a - b);
       return s[Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * q)))];
@@ -104,6 +96,29 @@
     const pinPts = pins.map((p) => [px(p.point), py(p.point)]);
     const overlapBox = (ax0, ax1, ay0, ay1, bx0, bx1, by0, by1) =>
       ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0;
+    const ccw = (ax, ay, bx, by, cx, cy) => (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
+    const segIntersect = (ax, ay, bx, by, cx, cy, dx, dy) =>
+      ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+      ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy);
+    const allXs = pinPts.map((p) => p[0]);
+    const mainLeft = pct(allXs, 0.06), mainRight = pct(allXs, 0.90);
+    if (isNarrow) {
+      // Compact 1-line landmarks on phone so the outlier island and southern sinks are self-explanatory without crowding
+      const thinkPins = pins.filter((p) => /^(InfWait|InfGrow|ThinkOsc|SlowGrow|CovertThink|StealthAns)\d/.test(p.name));
+      const hubPins = pins.filter((p) => /^(HubSink|HubSrc|AnsSink|MoralSink)\d/.test(p.name));
+      const addMini = (title, items, dx, dy) => {
+        if (items.length < 3 || width < 200 || height < 120) return;
+        const ax = pct(items.map((p) => px(p.point)), 0.5);
+        const ay = pct(items.map((p) => py(p.point)), 0.5);
+        const w = title.length * 6.4 + 14, h = 18;
+        const x = Math.max(w / 2 + 8, Math.min(width - w / 2 - 8, ax + dx));
+        const y = Math.max(h / 2 + 46, Math.min(height - 52, ay + dy));
+        out.push({ title, sub: "", x, y, w, h, ax, ay });
+      };
+      addMini("INFINITE / THINK", thinkPins, -8, -36);
+      addMini("HUB SINKS", hubPins, -76, -2);
+      return out;
+    }
     const addCluster = (title, sub, items, preferOrder) => {
       if (items.length < 3 || width < 200 || height < 120) return;
       const xs = items.map((p) => px(p.point));
@@ -112,51 +127,50 @@
       const bx0 = pct(xs, 0.1), bx1 = pct(xs, 0.9), by0 = pct(ys, 0.1), by1 = pct(ys, 0.9);
       const w = Math.max(title.length * 7.2, (sub?.length ?? 0) * 5.6) + 20;
       const h = sub ? 32 : 20;
-      const cands = [
-        { k: "E", x: bx1 + w / 2 + 44, y: cy0 },
-        { k: "W", x: bx0 - w / 2 - 44, y: cy0 },
-        { k: "N", x: cx0, y: by0 - h / 2 - 38 },
-        { k: "S", x: cx0, y: by1 + h / 2 + 38 },
-        { k: "NE", x: bx1 + w / 2 + 38, y: by0 - h / 2 - 22 },
-        { k: "SE", x: bx1 + w / 2 + 38, y: by1 + h / 2 + 22 },
-        { k: "NW", x: bx0 - w / 2 - 38, y: by0 - h / 2 - 22 },
-        { k: "SW", x: bx0 - w / 2 - 38, y: by1 + h / 2 + 22 },
-        { k: "E2", x: bx1 + w / 2 + 62, y: cy0 - 38 },
-        { k: "E3", x: bx1 + w / 2 + 62, y: cy0 + 38 },
-        { k: "W2", x: bx0 - w / 2 - 62, y: cy0 - 38 },
-        { k: "W3", x: bx0 - w / 2 - 62, y: cy0 + 38 },
-      ];
+      const westX = Math.min(bx0, mainLeft) - w / 2 - 22;
+      const eastX = Math.max(bx1, mainRight) + w / 2 + 22;
+      const allCands = {
+        NW_O: { x: Math.max(152 + w / 2, westX), y: Math.max(28, Math.min(62, cy0 - 14)) },
+        W_UP: { x: Math.max(w / 2 + 12, westX), y: Math.max(66, cy0 + 8) },
+        NE_O: { x: Math.min(width - w / 2 - 12, eastX), y: Math.max(28, Math.min(68, cy0 - 24)) },
+        E:    { x: Math.min(width - w / 2 - 12, bx1 + w / 2 + 34), y: cy0 },
+        E_MID:{ x: Math.max(eastX + 12, bx1 + w / 2 + 58), y: Math.round(height * 0.63) },
+        E_LOW:{ x: Math.max(eastX + 12, bx1 + w / 2 + 58), y: height - 92 },
+        SW_O: { x: Math.max(220 + w / 2, Math.min(bx0 - w / 2 - 38, westX + 24)), y: height - 30 },
+        SW_M: { x: westX, y: height - 94 },
+      };
       let best = null, bestScore = Infinity;
-      for (const c of cands) {
+      for (const k of preferOrder) {
+        const c = allCands[k];
+        if (!c) continue;
         const x = Math.max(w / 2 + 12, Math.min(width - w / 2 - 12, c.x));
         const y = Math.max(h / 2 + 10, Math.min(height - h / 2 - 10, c.y));
+        const dist = Math.hypot(x - cx0, y - cy0);
+        if (dist > 265) continue;
         const rx0 = x - w / 2 - 4, rx1 = x + w / 2 + 4, ry0 = y - h / 2 - 4, ry1 = y + h / 2 + 4;
-        let score = 0.15 * Math.hypot(x - cx0, y - cy0);
-        const prefIdx = preferOrder.indexOf(c.k);
-        if (prefIdx >= 0) score -= (preferOrder.length - prefIdx) * 18;
-        // Avoid top-left zoom box, bottom-left zoomnote, bottom-right legend
-        if (overlapBox(rx0, rx1, ry0, ry1, 0, 145, 0, 52)) score += 20000;
-        if (overlapBox(rx0, rx1, ry0, ry1, 0, 130, height - 38, height)) score += 20000;
-        if (overlapBox(rx0, rx1, ry0, ry1, width - 340, width, height - 60, height)) score += 20000;
-        // Avoid Selected: callout and target ring
-        if (selBox && overlapBox(rx0, rx1, ry0, ry1, selBox.x0 - 10, selBox.x1 + 10, selBox.y0 - 10, selBox.y1 + 10)) score += 15000;
-        if (selBox && overlapBox(rx0, rx1, ry0, ry1, selBox.sx - 22, selBox.sx + 22, selBox.sy - 22, selBox.sy + 22)) score += 8000;
-        // Avoid previously placed region tags
-        for (const o of out) {
-          if (overlapBox(rx0, rx1, ry0, ry1, o.x - o.w / 2 - 8, o.x + o.w / 2 + 8, o.y - o.h / 2 - 8, o.y + o.h / 2 + 8)) score += 15000;
+        let score = 0.8 * dist + preferOrder.indexOf(k) * 28;
+        // Avoid top-left zoom box, bottom-left zoomnote, bottom-right legend (full-width legend <= 900px)
+        if (overlapBox(rx0, rx1, ry0, ry1, 0, 145, 0, 50)) score += 20000;
+        if (width <= 900) {
+          if (overlapBox(rx0, rx1, ry0, ry1, 0, width, height - 46, height)) score += 20000;
+        } else {
+          if (overlapBox(rx0, rx1, ry0, ry1, 0, 214, height - 36, height)) score += 20000;
+          if (overlapBox(rx0, rx1, ry0, ry1, width - 392, width, height - 68, height)) score += 20000;
         }
-        // Avoid covering any dots on the map (and add a 16px buffer around dots for terrain coastline clearance)
+        // Avoid selected target ring
+        if (selPt && overlapBox(rx0, rx1, ry0, ry1, selPt.sx - 20, selPt.sx + 20, selPt.sy - 20, selPt.sy + 20)) score += 8000;
+        // Avoid previously placed region tags AND crossing their leader lines
+        for (const o of out) {
+          if (overlapBox(rx0, rx1, ry0, ry1, o.x - o.w / 2 - 5, o.x + o.w / 2 + 5, o.y - o.h / 2 - 5, o.y + o.h / 2 + 5)) score += 15000;
+          if (segIntersect(cx0, cy0, x, y, o.ax, o.ay, o.x, o.y)) score += 12000;
+        }
+        // Avoid covering any dots on the map
         for (const [pxi, pyi] of pinPts) {
-          if (pxi >= rx0 - 14 && pxi <= rx1 + 14 && pyi >= ry0 - 14 && pyi <= ry1 + 14) score += 400;
+          if (pxi >= rx0 - 12 && pxi <= rx1 + 12 && pyi >= ry0 - 12 && pyi <= ry1 + 12) score += 2200;
         }
         if (score < bestScore) { bestScore = score; best = { title, sub, x, y, w, h, ax: cx0, ay: cy0 }; }
       }
-      if (best && bestScore < 12000) out.push(best);
-    };
-    const sidePref = (items) => {
-      if (!items.length) return ["E", "W", "N", "S"];
-      const mx = pct(items.map((p) => px(p.point)), 0.5);
-      return mx >= width * 0.5 ? ["E", "NE", "SE", "E2", "E3", "S", "N", "W"] : ["W", "NW", "SW", "W2", "W3", "N", "S", "E"];
+      if (best && bestScore < 11000) out.push(best);
     };
     const namedPins = pins.filter((p) => p.name.startsWith("named "));
     const darkPosPins = pins.filter((p) => p.name.startsWith("Dark+"));
@@ -164,12 +178,13 @@
     const oscPins = pins.filter((p) => p.name.startsWith("Osc"));
     const hubPins = pins.filter((p) => /^(HubSink|HubSrc|AnsSink|MoralSink)\d/.test(p.name));
     const thinkPins = pins.filter((p) => /^(InfWait|InfGrow|ThinkOsc|SlowGrow|CovertThink|StealthAns)\d/.test(p.name));
-    addCluster("ALIGNMENT & MORALITY", "honesty · evil · power · care", namedPins, sidePref(namedPins));
-    addCluster("HUB & ANSWER SINKS", "asymmetric convergence attractors", hubPins, sidePref(hubPins));
-    addCluster("INFINITE & THINK MODES", "wait loops · think vs answer", thinkPins, sidePref(thinkPins));
-    addCluster("LATE-ONLY MODES", "strong later, weak next-token", darkPosPins, sidePref(darkPosPins));
-    addCluster("ROTATIONAL MODES", "writes A, shifts toward B", oscPins, sidePref(oscPins));
-    addCluster("LATE-REVERSING MODES", "cancels later, weak next-token", darkNegPins, sidePref(darkNegPins));
+    // Keep Alignment strictly west so it never lands above the eastern Infinite/Think outlier on 720px viewports
+    addCluster("ALIGNMENT & MORALITY", "honesty · evil · power · care", namedPins, ["NW_O", "W_UP"]);
+    addCluster("INFINITE & THINK MODES", "wait loops · think vs answer", thinkPins, ["E", "NE_O"]);
+    addCluster("ROTATIONAL MODES", "writes A, shifts toward B", oscPins, ["E_MID", "E"]);
+    addCluster("HUB & ANSWER SINKS", "many paths pull here", hubPins, ["E_LOW", "SW_M"]);
+    addCluster("LATE-ONLY MODES", "strong later, weak next-token", darkPosPins, ["SW_O", "SW_M"]);
+    addCluster("LATE-REVERSING MODES", "cancels later, weak next-token", darkNegPins, ["SW_M", "W_UP"]);
     return out;
   });
 
@@ -186,10 +201,7 @@
         if (regionTags.some((t) => Math.abs(t.x - x) < t.w / 2 + half + 10 && Math.abs(t.y - y) < t.h / 2 + 16)) continue;
         if (shown.some((a) => Math.abs(a.x - x) < a.half + half + 8 && Math.abs(a.y - y) < 24)) continue;
         if (pins.some((p) => Math.abs(px(p.point) - x) < half + 8 && Math.abs(py(p.point) - y) < 13)) continue;
-        if (selBox && (
-          (x + half > selBox.x0 && x - half < selBox.x1 && y + 10 > selBox.y0 && y - 14 < selBox.y1) ||
-          (Math.abs(selBox.sx - x) < half + 18 && Math.abs(selBox.sy - y) < 22)
-        )) continue;
+        if (selPt && Math.abs(selPt.sx - x) < half + 18 && Math.abs(selPt.sy - y) < 22) continue;
         shown.push({ kind: "cluster", text, half, x, y });
       }
       return shown;
@@ -206,10 +218,7 @@
       if (regionTags.some((t) => Math.abs(t.x - x) < t.w / 2 + half + 10 && Math.abs(t.y - (y - 10)) < t.h / 2 + 16)) continue;
       if (shown.some((a) => Math.abs(a.x - x) < a.half + half + 4 && Math.abs(a.y - y) < 23)) continue;
       if (pins.some((p) => Math.abs(px(p.point) - x) < half + 10 && Math.abs(py(p.point) - (y - 10)) < 14)) continue;
-      if (selBox && (
-        (x + half > selBox.x0 && x - half < selBox.x1 && y > selBox.y0 && y - 18 < selBox.y1) ||
-        (Math.abs(selBox.sx - x) < half + 18 && Math.abs(selBox.sy - (y - 10)) < 20)
-      )) continue;
+      if (selPt && Math.abs(selPt.sx - x) < half + 18 && Math.abs(selPt.sy - (y - 10)) < 20) continue;
       shown.push({ ...m, text, half, x, y: y - 10 });
       remaining[m.kind]--;
     }
@@ -294,20 +303,20 @@
     {#if selected != null}
       {@const x = px(selected)}{@const y = py(selected)}
       {#if x >= 0 && x <= width && y >= 0 && y <= height}
-        <div class="marker" class:left={x > width/2} class:below={y < 38} style:left="{x}px" style:top="{y}px">{#if !isNarrow}<span>Selected: {selection}</span>{/if}</div>
+        <div class="marker" style:left="{x}px" style:top="{y}px"></div>
       {/if}
     {/if}
   </div>
   <div class="zoom"><button aria-label="Zoom in" onclick={() => zoomAt(2)}>+</button><button aria-label="Zoom out" onclick={() => zoomAt(0.5)}>−</button><button onclick={reset}>Reset</button></div>
   <div class="legend">
     {#if meta.coord_prefix?.includes("jpp-lenses") && gridRange}
-      Elevation (next-token): lower <i style:background={landGradient}></i> higher
+      <span class="legend-full">Elevation (next-token):</span><span class="legend-short">Elev (next-token):</span>{" "}lower <i style:background={landGradient}></i> higher
       <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {:else if allPositive}
-      Elevation (long-term): lower <i style:background={landGradient}></i> higher
+      <span class="legend-full">Elevation (long-term):</span><span class="legend-short">Elev (long-term):</span>{" "}lower <i style:background={landGradient}></i> higher
       <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {:else}
-      Elevation (long-term): reverses <i class="bipolar-bar" style:background={legendGradient}><span>0</span></i> reinforces
+      <span class="legend-full">Elevation (long-term):</span><span class="legend-short">Elev (long-term):</span>{" "}reverses <i class="bipolar-bar" style:background={legendGradient}><span>0</span></i> reinforces
       <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {/if}
   </div>
@@ -340,7 +349,10 @@
   .zoom button:hover { background: #eff6f5; }
   .marker { position: absolute; z-index: 2; pointer-events: none; }
   .marker::before { content: ""; position: absolute; inset: -10px; border: 3px solid #142530; border-radius: 50%; box-shadow: 0 0 0 2px white, inset 0 0 0 2px white; }
-  .marker span { position: absolute; left: 16px; bottom: 12px; padding: 3px 8px; border-radius: 4px; color: white; background: #142530; box-shadow: 0 0 0 1.5px white, 0 2px 8px #0004; font: 600 13px/18px system-ui; white-space: nowrap; max-width: min(55vw, 440px); overflow: hidden; text-overflow: ellipsis; }
-  .marker.left span { left: auto; right: 16px; }
-  .marker.below span { top: 12px; bottom: auto; }
+  @media (max-width: 690px) {
+    .tip-slim { height: 21px; line-height: 21px; padding: 0 0.6em; font-size: 11px; }
+    .zoom { left: 7px; top: 6px; }
+    .zoom button { font-size: 15px; padding: 2px 7px; min-width: 28px; }
+    .zoom button:last-child { font-size: 12px; }
+  }
 </style>

@@ -1,6 +1,6 @@
 <!-- Readouts, gain and the PyTorch snippet for one signed map point (any token, not only pins). PI/GPT-6.3 Astra -->
 <script>
-  import { readouts, gain, splitVariant, prettyPin, fullCoord, copyText } from "./data.js";
+  import { readouts, gain, splitVariant, prettyPin, shortCoord, fullCoord, copyText } from "./data.js";
   let { lens, variant, ready, point, pins, pin = null, shareHash = "", onpin, footerOnly = false } = $props();
   let copied = $state(false);
   let copiedCoord = $state(false);
@@ -14,6 +14,7 @@
   const layer = $derived(lens.meta.layer ?? 24);
   const isJpp = $derived(Boolean(lens.meta.coord_prefix?.includes("jpp-lenses") || lens.meta.coord_prefix?.startsWith("jpp:")));
   const xy = $derived([lens.points[2 * point], lens.points[2 * point + 1]]);
+  const shortC = $derived(shortCoord(lens, point));
   const coord = $derived(fullCoord(lens, point));
   const pinMatch = $derived(pin ?? pins.find((p) => p.point === point)?.name ?? null);
   const r25 = $derived(pinMatch ? lens.readout25?.[pinMatch] ?? null : null);
@@ -30,8 +31,12 @@
       .sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]),
   );
   const fmt = (x) => `${x.gain.toFixed(1)} ± ${x.se.toFixed(1)}`;
-  const fmtTok = (t) => t.includes("\ufffd") ? "[byte]" : JSON.stringify(t.trim() || t);
-  const show = (tokens) => tokens.map(fmtTok).join(", ");
+  const fmtTok = (t) => {
+    if (t.includes("\ufffd")) return "[byte]";
+    const s = t.trim();
+    return s ? s : JSON.stringify(t);
+  };
+  const show = (tokens) => tokens.map(fmtTok).join(" · ");
   const snippet = $derived(`# Hardware: Qwen3.6-27B in bf16 needs ~55 GB VRAM (1x A100-80GB, H100, H200, or RTX PRO 6000
 # on Modal, Vast.ai, RunPod, or Colab Pro+; or pass load_in_4bit=True via bitsandbytes for 24 GB).
 import re, torch
@@ -108,33 +113,39 @@ handle.remove()`);
 </script>
 
 {#if !footerOnly}
-<aside class="readout">
-  <div class="head-line"><b>{name}</b>
-    <code class="coord" title="Canonical HuggingFace-style lens URI coordinate (unique across lenses & versions)">{coord}</code>
-    <button class="copy-coord" onclick={copyCoord}>{copiedCoord ? "Copied!" : "Copy coord"}</button>
-    {#if isJpp}
-      <span class="gain-pill" title={`Map elevation: next-token Jacobian norm ${(gNow.gain / 1000).toFixed(2)} (map range ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Elevation: <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
-    {:else}
-      <span class="gain-pill" title={`Map elevation: signed response along the write 64–128 tokens later (${fmt(gNow)} ×10⁻³; same elevation on + and − poles of this axis)${gridRange ? `; single-word range ${gridRange[0] >= 0 ? "+" : ""}${gridRange[0].toFixed(0)}..+${gridRange[1].toFixed(0)}` : ""}`}>Elevation: <b>{gNow.gain >= 0 ? "+" : ""}{gNow.gain.toFixed(1)}</b></span>
-    {/if}
-    {#if r25}<button class="more-toks" onclick={() => (showAll25 = !showAll25)}>{showAll25 ? "Show top 6" : "Show top 25"}</button>{/if}
+<aside class="readout" class:expanded={showAll25}>
+  <div class="head-line">
+    <b class="mode-name">{name}</b>
+    <span class="head-meta">
+      {#if isJpp}
+        <span class="gain-pill" title={`Map elevation: next-token Jacobian norm ${(gNow.gain / 1000).toFixed(2)} (map range ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Elev <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
+      {:else}
+        <span class="gain-pill" title={`Map elevation: signed response along the write 64–128 tokens later (${fmt(gNow)} ×10⁻³; same elevation on + and − poles of this axis)${gridRange ? `; single-word range ${gridRange[0] >= 0 ? "+" : ""}${gridRange[0].toFixed(0)}..+${gridRange[1].toFixed(0)}` : ""}`}>Elev <b>{gNow.gain >= 0 ? "+" : ""}{gNow.gain.toFixed(1)}</b></span>
+      {/if}
+      <button class="coord-chip" onclick={copyCoord} title={`Click to copy full coordinate: ${coord}`}>
+        <code>{shortC}</code><span class="copy-tag">{copiedCoord ? "Copied!" : "Copy"}</span>
+      </button>
+      <button class="more-toks" class:mobile-only={!r25} onclick={() => (showAll25 = !showAll25)} title={r25 ? "Show opposing (−) pole words and top 25 tokens" : "Show opposing (−) pole words"}>
+        {#if showAll25}Less{:else if r25}<span class="lbl-desk">Top 25</span><span class="lbl-mob">More words</span>{:else}Opposites{/if}
+      </button>
+    </span>
   </div>
-  {#if !r}<p>Loading word associations…</p>{:else}
-  {@const wPlus = showAll25 && r25 ? r25.w_pos : r.readout.plus}
-  {@const wMinus = showAll25 && r25 ? r25.w_neg : r.readout.minus}
-  {@const lPlus = showAll25 && r25 ? r25.r_pos : laterTokens.plus}
-  {@const lMinus = showAll25 && r25 ? r25.r_neg : laterTokens.minus}
+  {#if !r}<p class="load-words">Loading word associations…</p>{:else}
+  {@const wPlus = showAll25 && r25 ? r25.w_pos : r.readout.plus.slice(0, 5)}
+  {@const wMinus = showAll25 && r25 ? r25.w_neg : r.readout.minus.slice(0, 5)}
+  {@const lPlus = showAll25 && r25 ? r25.r_pos : laterTokens.plus.slice(0, 5)}
+  {@const lMinus = showAll25 && r25 ? r25.r_neg : laterTokens.minus.slice(0, 5)}
   {#if isJpp}
   <div class="lensrow">
-    <strong>Next-token words</strong>
+    <strong>Next-token</strong>
     <span class="pos">+ {show(wPlus)}</span><span class="neg">− {show(wMinus)}</span>
   </div>
   {:else}
   <div class="lensrow">
-    <strong>Direct words (layer {layer})</strong>
+    <strong title={`Direct words at layer ${layer}`}>Direct<span class="lbl-desk">{" "}(L{layer})</span></strong>
     <span class="pos">+ {show(wPlus)}</span><span class="neg">− {show(wMinus)}</span>
   </div>
-  <div class="lensrow"><strong>Words pulled in later</strong><span class="pos">+ {show(lPlus)}</span><span class="neg">− {show(lMinus)}</span></div>
+  <div class="lensrow"><strong title="Words pulled in 64–128 tokens later">Later</strong><span class="pos">+ {show(lPlus)}</span><span class="neg">− {show(lMinus)}</span></div>
   {/if}
   {/if}
 </aside>
@@ -150,13 +161,24 @@ handle.remove()`);
 {/if}
 
 <style>
-  .head-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-  .coord { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 2px 6px; font-size: 12px; color: #192f40; overflow-wrap: anywhere; user-select: all; max-width: 100%; }
-  .copy-coord { font-size: 11px; padding: 2px 7px; border: 1px solid #bfd0d3; border-radius: 4px; background: white; cursor: pointer; }
-  .copy-coord:hover { background: #e8f3f2; }
-  .more-toks { font-size: 11px; padding: 2px 7px; margin-left: 2px; border: 1px solid #9eb8be; border-radius: 4px; background: #fff; color: #0f4c5c; font-weight: 600; cursor: pointer; }
+  .head-line { display: flex; align-items: center; gap: 5px 8px; flex-wrap: wrap; min-width: 0; }
+  .mode-name { font-size: 1.04em; color: #102634; }
+  .head-meta { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .coord-chip { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 1px 6px; font-size: 11px; color: #192f40; cursor: pointer; white-space: nowrap; }
+  .coord-chip:hover { background: #e8f3f2; border-color: #8ab4bc; }
+  .coord-chip code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: #192f40; }
+  .copy-tag { color: #176071; font-weight: 600; border-left: 1px solid #d5e2e5; padding-left: 5px; }
+  .more-toks { font-size: 11px; padding: 1px 6px; border: 1px solid #9eb8be; border-radius: 4px; background: #fff; color: #0f4c5c; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .more-toks:hover { background: #e8f3f2; }
-  .gain-pill { font-size: 0.92em; color: #2b4454; cursor: help; }
+  .lbl-mob { display: none; }
+  .mobile-only { display: none; }
+  .load-words { margin: 0.2em 0 0; color: #52697a; }
+  .gain-pill { font-size: 0.94em; color: #2b4454; cursor: help; white-space: nowrap; }
+  @media (max-width: 900px) {
+    .lbl-desk { display: none; }
+    .lbl-mob { display: inline; }
+    .mobile-only { display: inline-block; }
+  }
   .footer-card { margin-top: 0.2em; background: #f6f9f9; }
   #pytorch-code { margin-top: 0.45em; }
   .py-toggle { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; max-width: 100%; padding: 6px 12px; background: #fff; border: 1px solid #b8cdd1; border-radius: 5px; font-weight: 600; color: #0f4c5c; cursor: pointer; user-select: none; }
