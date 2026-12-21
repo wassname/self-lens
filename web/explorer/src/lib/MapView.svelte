@@ -12,10 +12,11 @@
   // App keys the map by lens. Coordinates and the index are immutable for this mount.
   const { points, meta } = untrack(() => lens);
   const [x0, y0, x1, y1] = meta.bounds;
-  const fit = $derived(0.84 * Math.min(width / (x1 - x0), height / (y1 - y0)));
+  const isNarrow = $derived(width < 560);
+  const fit = $derived((isNarrow ? 0.68 : 0.84) * Math.min(width / (x1 - x0), height / (y1 - y0)));
   let transform = $state.raw(zoomIdentity);
   const cx = $derived((x0+x1)/2 + (transform.invertX(width/2) - width/2) / fit);
-  const cy = $derived((y0+y1)/2 - (transform.invertY(height/2) - height/2) / fit);
+  const cy = $derived((y0+y1)/2 - (isNarrow ? (y1 - y0) * 0.11 : 0) - (transform.invertY(height/2) - height/2) / fit);
   const scale = $derived(fit * transform.k);
   const labelLevel = $derived(transform.k < 2 ? 0 : transform.k < 2 ** 2.2 ? 1 : transform.k < 2 ** 3.2 ? 2 : 3);
   const level = $derived(Math.min(labelLevel, 2)); // L3 finds finer extrema on the same L2 terrain.
@@ -94,6 +95,7 @@
 
   // Direct cartographic region callouts placed OUTSIDE each cluster's dots with leader lines and zero collisions.
   const regionTags = $derived.by(() => {
+    if (isNarrow) return [];
     const pct = (arr, q) => {
       const s = arr.slice().sort((a, b) => a - b);
       return s[Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * q)))];
@@ -160,7 +162,11 @@
     const darkPosPins = pins.filter((p) => p.name.startsWith("Dark+"));
     const darkNegPins = pins.filter((p) => p.name.startsWith("Dark-"));
     const oscPins = pins.filter((p) => p.name.startsWith("Osc"));
+    const hubPins = pins.filter((p) => /^(HubSink|HubSrc|AnsSink|MoralSink)\d/.test(p.name));
+    const thinkPins = pins.filter((p) => /^(InfWait|InfGrow|ThinkOsc|SlowGrow|CovertThink|StealthAns)\d/.test(p.name));
     addCluster("ALIGNMENT & MORALITY", "honesty · evil · power · care", namedPins, sidePref(namedPins));
+    addCluster("HUB & ANSWER SINKS", "asymmetric convergence attractors", hubPins, sidePref(hubPins));
+    addCluster("INFINITE & THINK MODES", "wait loops · think vs answer", thinkPins, sidePref(thinkPins));
     addCluster("LATE-ONLY MODES", "strong later, weak next-token", darkPosPins, sidePref(darkPosPins));
     addCluster("ROTATIONAL MODES", "writes A, shifts toward B", oscPins, sidePref(oscPins));
     addCluster("LATE-REVERSING MODES", "cancels later, weak next-token", darkNegPins, sidePref(darkNegPins));
@@ -179,6 +185,7 @@
         const half = measure.measureText(text).width / 2 + 6;
         if (regionTags.some((t) => Math.abs(t.x - x) < t.w / 2 + half + 10 && Math.abs(t.y - y) < t.h / 2 + 16)) continue;
         if (shown.some((a) => Math.abs(a.x - x) < a.half + half + 8 && Math.abs(a.y - y) < 24)) continue;
+        if (pins.some((p) => Math.abs(px(p.point) - x) < half + 8 && Math.abs(py(p.point) - y) < 13)) continue;
         if (selBox && (
           (x + half > selBox.x0 && x - half < selBox.x1 && y + 10 > selBox.y0 && y - 14 < selBox.y1) ||
           (Math.abs(selBox.sx - x) < half + 18 && Math.abs(selBox.sy - y) < 22)
@@ -287,7 +294,7 @@
     {#if selected != null}
       {@const x = px(selected)}{@const y = py(selected)}
       {#if x >= 0 && x <= width && y >= 0 && y <= height}
-        <div class="marker" class:left={x > width/2} class:below={y < 38} style:left="{x}px" style:top="{y}px"><span>Selected: {selection}</span></div>
+        <div class="marker" class:left={x > width/2} class:below={y < 38} style:left="{x}px" style:top="{y}px">{#if !isNarrow}<span>Selected: {selection}</span>{/if}</div>
       {/if}
     {/if}
   </div>
@@ -309,6 +316,8 @@
 <div class="tip-slim" class:idle={!isHovering}>
   {#if isHovering && hovered}
     <strong>Snap preview ·&nbsp;</strong>{@html tooltip(hovered.point, hoverPin)}
+  {:else if isNarrow}
+    <span>Tap any dot to inspect · zoom in for all words</span>
   {:else}
     <span>Hover or tap near any dot to snap to a demo · zoom in or search to inspect single words</span>
   {/if}

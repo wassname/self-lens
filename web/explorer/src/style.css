@@ -21,10 +21,10 @@ select, input[type="search"] { font: inherit; color: inherit; padding: 0.32em; b
 .layer-pick select { font-size: 12px; padding: 1px 5px; border-color: #cbd8db; color: #2b4454; background: #fafdfd; }
 .upper { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) 28px; height: 50svh; }
 .map { position: relative; width: 100%; min-height: 0; overflow: hidden; border-bottom: 1px solid #c4d6d8; background: #e8f0f4; }
-.legend { position: absolute; right: 8px; bottom: 5px; z-index: 2; font-size: 12px; background: rgba(255,255,255,0.94); padding: 12px 8px 4px; border-radius: 4px; pointer-events: none; border: 1px solid #c5d4d7; }
+.legend { position: absolute; right: 8px; bottom: 5px; z-index: 2; font-size: 12px; background: rgba(255,255,255,0.94); padding: 15px 8px 4px; border-radius: 4px; pointer-events: none; border: 1px solid #c5d4d7; }
 .legend i { display: inline-block; width: 132px; height: 10px; vertical-align: middle; position: relative; border: 1px solid rgba(20, 37, 48, 0.34); border-radius: 2px; box-sizing: border-box; }
-.legend i.bipolar-bar::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: #142530; transform: translateX(-50%); }
-.legend i.bipolar-bar span { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); font-style: normal; font-size: 10.5px; font-weight: 700; line-height: 1; color: #142530; }
+.legend i.bipolar-bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: #142530; transform: translateX(-50%); }
+.legend i.bipolar-bar span { position: absolute; left: 50%; top: -13px; transform: translateX(-50%); font-style: normal; font-size: 10px; font-weight: 700; line-height: 1; color: #142530; }
 .legend small { display: block; margin-top: 2px; }
 .zoomnote { position: absolute; left: 8px; bottom: 5px; z-index: 2; font-size: 12px; background: #fffd; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
 .tip { height: 68px; overflow: auto; white-space: nowrap; font-size: 13px; line-height: 18px; padding: 7px 1.35em; color: #354c60; border-bottom: 1px solid #dae3e4; }
@@ -60,7 +60,7 @@ pre { white-space: pre-wrap; font-size: 12px; background: #f6f9f9; padding: 8px;
   .tabs select:first-child { max-width: calc(100% - 60px); }
   .search { min-width: 0; flex: 1 1 100%; order: 3; }
   .zoomnote { display: none; }
-  .legend { left: 6px; right: 6px; bottom: 4px; font-size: 11px; padding: 9px 6px 3px; text-align: center; }
+  .legend { left: 6px; right: 6px; bottom: 4px; font-size: 11px; padding: 15px 6px 4px; text-align: center; }
   .legend i { width: 92px; }
   .legend small { display: none; }
   .cols { grid-template-columns: 1fr; }

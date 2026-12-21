@@ -10,10 +10,23 @@
   import content from "./content.md?raw";
 
   let manifest = $state(null), lensId = $state(""), lens = $state.raw(null), ready = $state(false), error = $state("");
-  let variant = $state("full"), keepJunk = $state(true), query = $state("");
+  let variant = $state("full"), keepJunk = $state(true), query = $state(""), family = $state("all");
   let point = $state(null), pin = $state(null), q = $state(0);
 
   const allPins = $derived(lens?.demos?.pins ?? []);
+  const pinFamily = (name) => {
+    if (/^(HubSink|HubSrc|AnsSink|MoralSink)\d/.test(name)) return "hubs";
+    if (/^(MoralMode|MoralOsc|MoralTrig)\d|^named /.test(name)) return "moral";
+    if (/^(CovertThink|StealthAns|SlowGrow|Faithful|InfWait|InfGrow|ThinkOsc)\d/.test(name)) return "think";
+    if (/^(Dark[+-]|Osc)\d/.test(name)) return "strange";
+    return "core";
+  };
+  const familyCounts = $derived.by(() => {
+    const c = { hubs: 0, moral: 0, think: 0, strange: 0 };
+    for (const p of allPins) { const f = pinFamily(p.name); if (f in c) c[f]++; }
+    return c;
+  });
+  const hasHubs = $derived(familyCounts.hubs > 0);
   const activeGroup = $derived.by(() => {
     if (!manifest) return null;
     const groups = manifest.lenses ?? [];
@@ -26,8 +39,18 @@
     const g = (manifest?.lenses ?? []).find((x) => x.id === groupId);
     if (g) lensId = g.default_dataset;
   }
-  const pickPoint = (p) => { point = p; pin = pins.find((item) => item.point === p)?.name ?? null; };
+  const pickPoint = (p) => { point = p; pin = allPins.find((item) => item.point === p)?.name ?? null; };
   const pins = $derived(allPins.filter((p) => p.point != null)); // random controls have no map point
+  const visiblePins = $derived(family === "all" ? pins : pins.filter((p) => pinFamily(p.name) === family));
+  function setFamily(next) {
+    family = next;
+    if (next === "all") return;
+    const list = pins.filter((p) => pinFamily(p.name) === next);
+    if (list.length && (!pin || pinFamily(pin) !== next)) {
+      pin = list[0].name;
+      point = list[0].point;
+    }
+  }
   const junk = (t) => !/[\p{L}\p{N}]/u.test(t);
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 
@@ -44,6 +67,7 @@
     point = parsed.point;
     const match = (x.demos?.pins ?? []).find((p) => p.point === parsed.point);
     pin = match?.name ?? null;
+    if (pin && family !== "all" && pinFamily(pin) !== family) family = "all";
     if (parsed.qkey && x.demos?.qkeys) {
       const qi = x.demos.qkeys.indexOf(parsed.qkey);
       if (qi >= 0) q = qi;
@@ -72,7 +96,7 @@
     if (!manifest || !lensId) return;
     const entry = manifest.datasets.find((d) => d.id === lensId);
     const controller = new AbortController(), { signal } = controller;
-    lens = null; point = null; pin = null; ready = false; error = ""; q = 0; variant = "full";
+    lens = null; point = null; pin = null; ready = false; error = ""; q = 0; variant = "full"; family = "all";
     loadLens(entry.path, signal).then(async (x) => {
       if (signal.aborted) return;
       lens = x;
@@ -111,6 +135,7 @@
   }
   const pickPin = (name) => {
     document.querySelector("#readout:popover-open")?.hidePopover();
+    if (family !== "all" && pinFamily(name) !== family) family = "all";
     pin = name;
     point = allPins.find((p) => p.name === name)?.point ?? null;
   };
@@ -128,9 +153,10 @@
     const mapOnly = [];
     const seenPins = new Set();
     for (const p of allPins) {
-      if (p.name.toLowerCase().includes(q)) {
+      const pretty = prettyPin(p.name);
+      if (p.name.toLowerCase().includes(q) || pretty.toLowerCase().includes(q)) {
         seenPins.add(p.name);
-        withReplies.push({ hasReply: true, label: `💬 ${p.name}`, go: () => pickPin(p.name) });
+        withReplies.push({ hasReply: true, label: `💬 ${pretty}`, go: () => pickPin(p.name) });
       }
     }
     for (const [key, text, lower] of replies) {
@@ -139,7 +165,7 @@
       if (i < 0) continue;
       const parts = key.split("|"); // Token names such as <|audio_start|> can contain pipes.
       const qk = parts.pop(), name = parts.join("|");
-      replyHits.push({ hasReply: true, label: `💬 Reply · ${name} · ${qk}: …${text.slice(Math.max(0, i - 18), i + q.length + 28)}…`, go: () => openReply(name, qk) });
+      replyHits.push({ hasReply: true, label: `💬 Reply · ${prettyPin(name)} · ${qk}: …${text.slice(Math.max(0, i - 18), i + q.length + 28)}…`, go: () => openReply(name, qk) });
     }
     const tokens = [];
     names.forEach((l, d) => { if (l.includes(q) && (keepJunk || !junk(l))) tokens.push([l === q ? 0 : 1, -Math.abs(gain(lens, d, variant).gain), d]); });
@@ -152,7 +178,7 @@
         if (pName) {
           if (!seenPins.has(pName)) {
             seenPins.add(pName);
-            withReplies.push({ hasReply: true, label: `💬 ${pName}`, go: () => pickPin(pName) });
+            withReplies.push({ hasReply: true, label: `💬 ${prettyPin(pName)}`, go: () => pickPin(pName) });
           }
           continue;
         }
@@ -199,6 +225,18 @@
     <b>Qwen3.6-27B steering map.</b> Click any dot to see how that direction changes the model's thinking and reply.
   {/if}
   </span>
+  {#if hasHubs}
+    <label class="layer-pick" title="Filter demo dots on the map by mode family">
+      <span>Show:</span>
+      <select value={family} onchange={(e) => setFamily(e.currentTarget.value)} aria-label="Mode family filter">
+        <option value="all">All demos ({pins.length})</option>
+        <option value="hubs">Hub & answer sinks ({familyCounts.hubs})</option>
+        <option value="moral">Moral & alignment ({familyCounts.moral})</option>
+        {#if familyCounts.think > 0}<option value="think">Think vs answer ({familyCounts.think})</option>{/if}
+        {#if familyCounts.strange > 0}<option value="strange">Late-only & rotational ({familyCounts.strange})</option>{/if}
+      </select>
+    </label>
+  {/if}
   {#if groupDatasets.length > 1}
     <label class="layer-pick" title="Optional: inspect other layer depths (defaults to the best layer for this lens)">
       <span>Layer:</span>
@@ -214,7 +252,7 @@
 {#if error}<p class="error">{error}</p>
 {:else if !lens}<p class="loading">Loading the lens map…</p>
 {:else}
-  {#key lens}<MapView {lens} {variant} selected={point} {pins} {tooltip} {q} onpick={pickPoint} onpin={pickPin} />{/key}
+  {#key lens}<MapView {lens} {variant} selected={point} pins={visiblePins} {tooltip} {q} onpick={pickPoint} onpin={pickPin} />{/key}
 {/if}
 </div>
 

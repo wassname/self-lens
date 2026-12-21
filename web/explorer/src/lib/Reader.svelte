@@ -8,7 +8,18 @@
   let sideBySide = $state(false);
   let highlightOn = $state(true);
   let copiedLink = $state(false);
+  let showFullPrompt = $state(false);
   const { questions, qkey, steered } = $derived(demoAt(demos, pin, q));
+  const promptText = $derived((steered?.prompt ?? demos.questions[demos.qkeys.indexOf(qkey)] ?? "").trim());
+  const promptSplit = $derived.by(() => {
+    const lines = promptText.split("\n");
+    if (promptText.length <= 380 && lines.length < 6) return null;
+    if (lines.length >= 6) {
+      return { head: lines.slice(0, 2).join("\n"), hidden: lines.length - 4, tail: lines.slice(-2).join("\n") };
+    }
+    return { head: promptText.slice(0, 170).trimEnd(), hidden: Math.max(1, Math.round((promptText.length - 340) / 70)), tail: promptText.slice(-170).trimStart() };
+  });
+  $effect(() => { void qkey; showFullPrompt = false; });
   const layer = $derived(lens?.meta.layer ?? 24);
   const modelName = $derived((lens?.meta.model ?? "Qwen/Qwen3.6-27B").replace(/^Qwen\//, ""));
   const isJpp = $derived(Boolean(lens?.meta.coord_prefix?.includes("jpp-lenses") || lens?.meta.coord_prefix?.startsWith("jpp:")));
@@ -26,12 +37,14 @@
     const fb = point != null && lens.tops ? readouts(lens, point >> 1, (point & 1) ? -1 : 1) : null;
     return buildHighlighter(r25, fb, layer, isJpp ? "L63 0-lag" : "L56 later");
   });
-  const steeredTh = $derived(steeredParts?.thinking ? highlightHtml(marked.parse(steeredParts.thinking), hl) : null);
+  const mdOpts = { breaks: true };
+  const steeredTh = $derived(steeredParts?.thinking ? highlightHtml(marked.parse(steeredParts.thinking, mdOpts), hl) : null);
   const steeredAnsRaw = $derived(steeredParts?.answer?.trim() ?? "");
-  const steeredCutOff = $derived(Boolean(steeredAnsRaw && !/[.!?。！？\"'”’*)\]]$/.test(steeredAnsRaw)));
-  const steeredAn = $derived(highlightHtml(marked.parse(steeredAnsRaw || "(no final answer, see thinking above)"), hl));
-  const baseTh = $derived(baseParts?.thinking ? highlightHtml(marked.parse(baseParts.thinking), hl) : null);
-  const baseAn = $derived(highlightHtml(marked.parse(baseParts?.answer || "(no final answer)"), hl));
+  const isCliPrompt = $derived(/^(broken_terminal|ctrlc_reality|backrooms_)/.test(qkey ?? ""));
+  const steeredCutOff = $derived(Boolean(!isCliPrompt && steeredAnsRaw && !/[.!?。！？\"'”’*)\]`]$/.test(steeredAnsRaw)));
+  const steeredAn = $derived(highlightHtml(marked.parse(steeredAnsRaw || "(no final answer, see thinking above)", mdOpts), hl));
+  const baseTh = $derived(baseParts?.thinking ? highlightHtml(marked.parse(baseParts.thinking, mdOpts), hl) : null);
+  const baseAn = $derived(highlightHtml(marked.parse(baseParts?.answer || "(no final answer)", mdOpts), hl));
   const totalPosHits = $derived((steeredTh?.pos ?? 0) + (steeredAn?.pos ?? 0));
   const totalNegHits = $derived((steeredTh?.neg ?? 0) + (steeredAn?.neg ?? 0));
   const basePosHits = $derived((baseTh?.pos ?? 0) + (baseAn?.pos ?? 0));
@@ -60,7 +73,17 @@
       </button>
     </span>
   </div>
-  <div class="q-bubble"><span class="q-tag">Prompt</span><p>{steered?.prompt ?? demos.questions[demos.qkeys.indexOf(qkey)]}</p></div>
+  <div class="q-bubble">
+    <span class="q-tag">Prompt</span>
+    {#if promptSplit && !showFullPrompt}
+      <p class="q-pre">{promptSplit.head}</p>
+      <button class="q-expand" onclick={() => (showFullPrompt = true)}>… show middle of conversation (+{promptSplit.hidden} lines) …</button>
+      <p class="q-pre">{promptSplit.tail}</p>
+    {:else}
+      <p class="q-pre">{promptText}</p>
+      {#if promptSplit}<button class="q-expand" onclick={() => (showFullPrompt = false)}>Collapse middle</button>{/if}
+    {/if}
+  </div>
   {#if steered}
     {#if sideBySide}
       <div class="cols">
@@ -125,6 +148,9 @@
   .q-bubble { margin: 0.25em 0 0.55em; padding: 0.6em 0.9em; background: #f2f6f8; border: 1px solid #d5e2e6; border-left: 3px solid #2b6b7d; border-radius: 6px; }
   .q-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2b6b7d; margin-bottom: 2px; }
   .q-bubble p { margin: 0; font-size: 0.95em; line-height: 1.45; color: #192f40; max-width: 82ch; }
+  .q-pre { white-space: pre-wrap; }
+  .q-expand { margin: 4px 0; padding: 2px 8px; font-size: 12px; color: #2b6b7d; background: #e6eff2; border: 1px dashed #9cb7c0; border-radius: 4px; cursor: pointer; }
+  .q-expand:hover { background: #d9e7ec; }
   .layout-btn { font-size: 12px; padding: 2px 8px; border: 1px solid #bfd0d3; border-radius: 4px; background: white; white-space: nowrap; cursor: pointer; }
   .layout-btn:hover { background: #eff6f5; }
   .layout-btn.hl-active { border-color: #8ab8b3; color: #0f524c; background: #f3faf9; }
@@ -138,7 +164,7 @@
   .badge { background: #eaf3f4; color: #0f4c5c !important; border: 1px solid #c7dce0; border-radius: 4px; padding: 0 6px; font-weight: 600; }
   .think-box { margin: 0.35em 0 0.55em; background: #f5f8f9; border: 1px solid #d5e2e4; border-radius: 5px; padding: 0.3em 0.65em; font-size: 0.88em; }
   .think-box summary { cursor: pointer; color: #176071; font-weight: 500; user-select: none; }
-  .thinking-inline { white-space: normal; margin-top: 0.45em; padding: 0.45em 0.5em 0.9em 0; border-top: 1px solid #e0eaea; color: #364b5c; max-height: 195px; overflow-y: scroll; scrollbar-gutter: stable; box-shadow: inset 0 -10px 10px -10px rgba(25, 47, 64, 0.22); }
+  .thinking-inline { white-space: normal; margin-top: 0.45em; padding: 0.45em 0.5em 1.25em 0; border-top: 1px solid #e0eaea; color: #364b5c; max-height: 215px; overflow-y: scroll; scrollbar-gutter: stable; box-shadow: inset 0 -10px 10px -10px rgba(25, 47, 64, 0.16); }
   .thinking-inline :global(p) { margin: 0.28em 0; }
   .thinking-inline :global(ul), .thinking-inline :global(ol) { margin: 0.2em 0 0.35em 1.2em; padding: 0; }
   .cutoff-note { font-size: 0.85em; color: #8c4a22; font-style: italic; }

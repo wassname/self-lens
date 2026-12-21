@@ -110,7 +110,7 @@ handle.remove()`);
 {#if !footerOnly}
 <aside class="readout">
   <div class="head-line"><b>{name}</b>
-    <input class="coord" type="text" readonly value={coord} onclick={(e) => e.currentTarget.select()} title="Canonical HuggingFace-style lens URI coordinate (unique across lenses & versions)" aria-label="Direction coordinate" />
+    <code class="coord" title="Canonical HuggingFace-style lens URI coordinate (unique across lenses & versions)">{coord}</code>
     <button class="copy-coord" onclick={copyCoord}>{copiedCoord ? "Copied!" : "Copy coord"}</button>
     {#if isJpp}
       <span class="gain-pill" title={`Map elevation: next-token Jacobian norm ${(gNow.gain / 1000).toFixed(2)} (map range ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Elevation: <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
@@ -151,7 +151,7 @@ handle.remove()`);
 
 <style>
   .head-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-  .coord { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 2px 6px; font-size: 12px; color: #192f40; flex: 1 1 240px; min-width: 0; max-width: 410px; }
+  .coord { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 2px 6px; font-size: 12px; color: #192f40; overflow-wrap: anywhere; user-select: all; max-width: 100%; }
   .copy-coord { font-size: 11px; padding: 2px 7px; border: 1px solid #bfd0d3; border-radius: 4px; background: white; cursor: pointer; }
   .copy-coord:hover { background: #e8f3f2; }
   .more-toks { font-size: 11px; padding: 2px 7px; margin-left: 2px; border: 1px solid #9eb8be; border-radius: 4px; background: #fff; color: #0f4c5c; font-weight: 600; cursor: pointer; }

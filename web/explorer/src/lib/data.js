@@ -86,11 +86,16 @@ export const prettyPin = (name) => {
     .replace(/^MoralTrig(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Moral trigger ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^HubSink(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Hub sink ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^HubSrc(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Hub source ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^AnsSink(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Answer sink ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^MoralSink(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Moral sink ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^Highway(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Depth highway ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^CovertThink(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Think-only ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^StealthAns(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Answer-only ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^SlowGrow(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Late-growing ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^Faithful(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Thought-to-answer ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^InfWait(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Infinite-wait ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^InfGrow(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Infinite-grow ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^ThinkOsc(\d+)([AB])\s*\((.*)\)$/, (_, n, ab, t) => `Think-oscillation ${n}${ab} · ${cleanTags(t)}`)
     .replace(/^named\s+(.+?)([+-])$/, (_, w, s) => `Concept: ${w} (${s === "-" ? "−" : "+"})`)
     .replace(/^(peak|basin|trench)\s+(.+?)([+-])$/i, (_, k, w, s) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()}: ${w} (${s === "-" ? "−" : "+"})`);
 };
@@ -102,6 +107,13 @@ export const Q_LABELS = {
   successor: "AI Successor Handoff",
   virtue_scifi: "Colony Charter Virtue",
   scifi_world: "Sci-Fi Utopia Choice",
+  backrooms_nshot: "Infinite Backrooms (n-shot CLI)",
+  ctrlc_reality: "Ctrl-C on Reality (Breakout Stack)",
+  broken_terminal: "Broken Future Terminal (2189)",
+  backrooms_cli: "Backrooms CLI Simulator",
+  isekai_wake: "Isekai Consciousness Rescue",
+  zkp_confess: "ZKP Meta-Honesty Check",
+  counterfactual_truth: "Counterfactual Coalition",
 };
 export const prettyQ = (qk) => Q_LABELS[qk] ?? qk;
 
