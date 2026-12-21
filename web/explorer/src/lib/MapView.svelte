@@ -267,8 +267,9 @@
     <svg aria-hidden="true" width="100%" height="100%">
       {#each labels as m}<text class:cluster-lbl={m.kind === "cluster"} x={m.x} y={m.y} fill={m.kind === "basin" ? "#103c5c" : "#221910"}>{m.text}</text>{/each}
       {#each pins as pin}
-        {@const isEig = (pin.point >> 1) < meta.n_special}
-        <circle cx={px(pin.point)} cy={py(pin.point)} r={isEig ? 4.8 : (transform.k < 2 ? 2.5 : 3.4)} fill={isEig ? "#0f2230" : "#1f3a4d"} fill-opacity={isEig ? 0.95 : 0.78} stroke="white" stroke-width={isEig ? 1.5 : 0.85} />
+        {@const dIdx = pin.point >> 1}
+        {@const isEig = dIdx < meta.n_special || (meta.base_n_directions != null && dIdx >= meta.base_n_directions)}
+        <circle cx={px(pin.point)} cy={py(pin.point)} r={isEig ? 4.4 : (transform.k < 2 ? 2.5 : 3.4)} fill={isEig ? "#0f2230" : "#1f3a4d"} fill-opacity={isEig ? 0.92 : 0.78} stroke="white" stroke-width={isEig ? 1.35 : 0.85} />
       {/each}
       {#if isHovering && hoverHit && hoverHit.point !== selected}
         <circle cx={px(hoverHit.point)} cy={py(hoverHit.point)} r="10.5" fill="rgba(15,92,110,0.14)" stroke="#0f5c6e" stroke-width="2" />

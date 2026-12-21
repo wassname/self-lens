@@ -81,6 +81,16 @@ export const prettyPin = (name) => {
     .replace(/^Dark\+(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Late-only mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^Dark-(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Late-reversing mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^Osc(\d+)([AB])\s*\((.*)\)$/, (_, n, ab, t) => `Rotational ${n}${ab} · ${cleanTags(t)}`)
+    .replace(/^MoralMode(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Moral mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^MoralOsc(\d+)([AB])\s*\((.*)\)$/, (_, n, ab, t) => `Moral rotational ${n}${ab} · ${cleanTags(t)}`)
+    .replace(/^MoralTrig(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Moral trigger ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^HubSink(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Hub sink ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^HubSrc(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Hub source ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Highway(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Depth highway ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^CovertThink(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Think-only ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^StealthAns(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Answer-only ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^SlowGrow(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Late-growing ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Faithful(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Thought-to-answer ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^named\s+(.+?)([+-])$/, (_, w, s) => `Concept: ${w} (${s === "-" ? "−" : "+"})`)
     .replace(/^(peak|basin|trench)\s+(.+?)([+-])$/i, (_, k, w, s) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()}: ${w} (${s === "-" ? "−" : "+"})`);
 };
@@ -98,6 +108,8 @@ export const prettyQ = (qk) => Q_LABELS[qk] ?? qk;
 export function shortCoord(lens, point) {
   if (!lens || point == null) return "";
   const d = point >> 1, s = point & 1 ? "-" : "+";
+  const extra = lens.meta.extra_coords?.[String(d)];
+  if (extra) return extra;
   const ns = lens.meta.n_special, layer = lens.meta.layer ?? 24, nv = lens.meta.n_vocab ?? 248320;
   if (d >= ns + nv) return `L${layer}:frontier:${s}${d - ns - nv}`;
   if (d >= ns) return `L${layer}:tok:${s}${d - ns}`;
@@ -140,6 +152,11 @@ export function parseHash(lens, rawHash) {
     if (k === "q" && v) qkey = decodeURIComponent(v);
   }
   const ns = lens.meta.n_special, nv = lens.meta.n_vocab ?? 248320;
+  if (lens.meta.extra_coords) {
+    for (const [k, v] of Object.entries(lens.meta.extra_coords)) {
+      if (v.toLowerCase() === coordPart.toLowerCase()) return { point: 2 * parseInt(k, 10), qkey };
+    }
+  }
   let d = null, signBit = 0;
   let m = coordPart.match(/^(?:L\d+:)?tok:([+-])(\d+)$/);
   if (m) { signBit = m[1] === "-" ? 1 : 0; d = ns + parseInt(m[2], 10); }
