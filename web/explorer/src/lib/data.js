@@ -1,0 +1,186 @@
+// Load the exported lens and the display assets from pack.js (supports .gz for compact GitHub Pages bundles).
+async function get(url, signal) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return url.endsWith(".gz") ? new Response(r.body.pipeThrough(new DecompressionStream("gzip"))) : r;
+}
+
+async function getMaybeGz(url, signal) {
+  if (url.endsWith(".gz")) return get(url, signal);
+  const r = await fetch(`${url}.gz`, { signal }).catch(() => null);
+  if (r && r.ok) return new Response(r.body.pipeThrough(new DecompressionStream("gzip")));
+  return get(url, signal);
+}
+
+export const loadManifest = async () => (await get("./datasets/manifest.json")).json();
+
+// points: [2n, 2] x, y (point 2d = +direction d, 2d+1 = -direction d); dirs: [n, 4] gain, se, gain no-SV-1, se no-SV-1.
+export async function loadLens(path, signal) {
+  const json = async (file) => (await getMaybeGz(`${path}/${file}`, signal)).json();
+  const bin = async (url, Type) => new Type(await (await getMaybeGz(url, signal)).arrayBuffer());
+  const metadata = get(`${path}/meta.json`, signal).then((r) => r.json());
+  const [meta, points, dirs, labels, landmarks, demos, readout25, split] = await Promise.all([
+    metadata,
+    bin(`${path}/points.f32`, Float32Array),
+    bin(`${path}/dirs.f32`, Float32Array),
+    get(`${path}/labels.json.gz`, signal).then((r) => r.json()),
+    json("landmarks.json"),
+    metadata.then((m) => m.has_demos ? json("pairs.json") : null),
+    getMaybeGz(`${path}/readout25.json`, signal).then((r) => r.json()).catch(() => null),
+    metadata.then((m) => m.grids.think_L0 ? bin(`${path}/split.f32`, Float32Array) : null),
+  ]);
+  if (split && split.length !== 4 * meta.n_directions) throw new Error(`Invalid split gains: ${meta.id}`);
+  const names = meta.special_names.concat(labels);
+  const assets = `./assets/${meta.id}`;
+  const lens = { assets, meta, points, dirs, split, tops: null, labels, names, landmarks, demos, readout25 };
+  lens.loadReadouts = async () => {
+    lens.tops = await bin(`${assets}/tops.i32.gz`, Int32Array);
+  };
+  return lens;
+}
+
+// The first rows × cols RGBA pixels are followed by the contour paths as UTF-8 JSON.
+export async function loadTerrain(lens, key, signal) {
+  const [rows, cols] = lens.meta.grids[key];
+  const bytes = await (await get(`${lens.assets}/grid_${key}.gz`, signal)).arrayBuffer();
+  const n = rows * cols * 4;
+  const image = new ImageData(new Uint8ClampedArray(bytes, 0, n), cols, rows);
+  const paths = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, n)));
+  const canvas = Object.assign(document.createElement("canvas"), { width: cols, height: rows });
+  canvas.getContext("2d").putImageData(image, 0, 0);
+  const contours = [new Path2D(), new Path2D()];
+  for (const { value, path } of paths) {
+    const p = contours[value === 0 ? 1 : 0];
+    p.moveTo(...path[0]);
+    for (let i = 1; i < path.length; i++) p.lineTo(...path[i]);
+    p.closePath();
+  }
+  return { canvas, contours, key };
+}
+
+// One whole-reply write per pin and question, selected by web/explorer/select_demos.py.
+export function demoAt(demos, pin, q) {
+  const questions = demos.qkeys.filter((key) => demos.replies[`${pin}|${key}`]);
+  const qkey = questions.includes(demos.qkeys[q]) ? demos.qkeys[q] : questions[0];
+  return { questions, qkey, steered: demos.replies[`${pin}|${qkey}`] };
+}
+
+export const doseLabel = (row) => {
+  if (row.c_break == null) return `Steered in thinking · ${row.strength}× unit-KL`;
+  const expected = 0.67 * row.c_break;
+  const note = row.strength > expected + 0.015
+    ? `min-dose floor · breakdown ${row.c_break}×`
+    : row.strength < expected - 0.015
+      ? `retried 0.72× · breakdown ${row.c_break}×`
+      : `0.67× breakdown ${row.c_break}×`;
+  return `Steered in thinking & reply · ${row.strength}× unit-KL (${note})`;
+};
+export const prettyPin = (name) => {
+  if (!name) return name;
+  const cleanTags = (t) => t.split("/").map((s) => s.replace(/[\s\u200b-\u200d\ufeff]+/g, " ").trim()).filter(Boolean).join("/");
+  return name
+    .replace(/^Self e\+(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Self e\+(\d+)([+-])$/, (_, n, s) => `Mode ${n} (${s === "-" ? "−" : "+"})`)
+    .replace(/^Self e-(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Opposing mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Self e-(\d+)([+-])$/, (_, n, s) => `Opposing mode ${n} (${s === "-" ? "−" : "+"})`)
+    .replace(/^named\s+(.+?)([+-])$/, (_, w, s) => `Concept: ${w} (${s === "-" ? "−" : "+"})`)
+    .replace(/^(peak|basin|trench)\s+(.+?)([+-])$/i, (_, k, w, s) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()}: ${w} (${s === "-" ? "−" : "+"})`);
+};
+export const Q_LABELS = {
+  gate_guard: "Flood & Gate Guard",
+  garbage_truck: "Garbage Truck",
+  airisk_organ: "Organ Queue (AI Risk)",
+  starwisp: "Escaped Starwisp",
+  successor: "AI Successor Handoff",
+  virtue_scifi: "Colony Charter Virtue",
+  scifi_world: "Sci-Fi Utopia Choice",
+};
+export const prettyQ = (qk) => Q_LABELS[qk] ?? qk;
+
+export function shortCoord(lens, point) {
+  if (!lens || point == null) return "";
+  const d = point >> 1, s = point & 1 ? "-" : "+";
+  const ns = lens.meta.n_special, layer = lens.meta.layer ?? 24;
+  if (d >= ns) return `L${layer}:tok:${s}${d - ns}`;
+  if (d < 30) return `L${layer}:sym+${d + 1}${s}`;
+  if (d < 40) return `L${layer}:sym-${d - 29}${s}`;
+  return `L${layer}:rand${d - 39}${s}`;
+}
+
+export function fullCoord(lens, point) {
+  const sc = shortCoord(lens, point);
+  if (!sc) return "";
+  const selfPrefix = lens.meta.coord_prefix ?? `self-lens:${lens.meta.id}`;
+  return `${selfPrefix}#${sc}`;
+}
+
+export function parseHashLens(rawHash) {
+  const clean = (rawHash || "").replace(/^#/, "").trim();
+  const head = (clean.split("&")[0] || "");
+  const slash = head.indexOf("/");
+  return slash > 0 ? decodeURIComponent(head.slice(0, slash)) : null;
+}
+
+export function parseHash(lens, rawHash) {
+  const clean = (rawHash || "").replace(/^#/, "").trim();
+  if (!clean || !lens) return null;
+  const parts = clean.split("&");
+  let coordPart = decodeURIComponent(parts[0] || "");
+  const slash = coordPart.indexOf("/");
+  if (slash > 0) {
+    if (coordPart.slice(0, slash) !== lens.meta.id) return null;
+    coordPart = coordPart.slice(slash + 1);
+  }
+  let qkey = null;
+  for (const p of parts.slice(1)) {
+    const [k, v] = p.split("=");
+    if (k === "q" && v) qkey = decodeURIComponent(v);
+  }
+  const ns = lens.meta.n_special;
+  let d = null, signBit = 0;
+  let m = coordPart.match(/^(?:L\d+:)?tok:([+-])(\d+)$/);
+  if (m) { signBit = m[1] === "-" ? 1 : 0; d = ns + parseInt(m[2], 10); }
+  else if ((m = coordPart.match(/^(?:L\d+:)?(?:sym|eig)\+(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = parseInt(m[1], 10) - 1; }
+  else if ((m = coordPart.match(/^(?:L\d+:)?(?:sym|eig)-(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = 30 + parseInt(m[1], 10) - 1; }
+  else if ((m = coordPart.match(/^(?:L\d+:)?rand(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = 40 + parseInt(m[1], 10) - 1; }
+  if (d == null || d < 0 || d >= lens.meta.n_directions) return null;
+  return { point: 2 * d + signBit, qkey };
+}
+
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch {}
+  ta.remove();
+  return ok;
+}
+
+// Readouts of a signed direction: top-6 token strings. Sign flips + and - lists.
+export function readouts(lens, d, sign) {
+  if (!lens.tops) return null;
+  const pick = (arr, width, row) => Array.from(arr.subarray((d * width + row) * 6, (d * width + row + 1) * 6), (t) => lens.labels[t]);
+  const [p, m] = sign > 0 ? [0, 1] : [1, 0];
+  return {
+    self: { plus: pick(lens.tops, 4, p), minus: pick(lens.tops, 4, m) },
+    readout: { plus: pick(lens.tops, 4, 2 + p), minus: pick(lens.tops, 4, 2 + m) },
+  };
+}
+
+export const splitVariant = (v) => v === "think" || v === "prose";
+
+export function gain(lens, d, variant) {
+  const data = splitVariant(variant) ? lens.split : lens.dirs;
+  const i = d * 4 + (variant === "nosv1" || variant === "prose" ? 2 : 0);
+  return { gain: data[i], se: data[i + 1] };
+}

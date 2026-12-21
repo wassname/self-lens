@@ -1,0 +1,215 @@
+<!-- Cached elevation and contours underneath a native SVG of clickable labels and pins. — PI/GPT-6.3 Astra -->
+<script>
+  import { onMount, untrack } from "svelte";
+  import { select, pointer } from "d3-selection";
+  import { zoom as zoomBehavior, zoomIdentity } from "d3-zoom";
+  import { demoAt, doseLabel, loadTerrain, prettyPin } from "./data.js";
+  import { splitReply } from "./loop.js";
+  import { legendGradient, landGradient } from "./colors.js";
+
+  let { lens, variant, selected, pins, tooltip, q, onpick, onpin } = $props();
+  let el, canvas, width = $state(1), height = $state(1);
+  // App keys the map by lens. Coordinates and the index are immutable for this mount.
+  const { points, meta } = untrack(() => lens);
+  const [x0, y0, x1, y1] = meta.bounds;
+  const fit = $derived(Math.min(width / (x1 - x0), height / (y1 - y0)));
+  let transform = $state.raw(zoomIdentity);
+  const cx = $derived((x0+x1)/2 + (transform.invertX(width/2) - width/2) / fit);
+  const cy = $derived((y0+y1)/2 - (transform.invertY(height/2) - height/2) / fit);
+  const scale = $derived(fit * transform.k);
+  const labelLevel = $derived(transform.k < 2 ? 0 : transform.k < 2 ** 2.2 ? 1 : transform.k < 2 ** 3.2 ? 2 : 3);
+  const level = $derived(Math.min(labelLevel, 2)); // L3 finds finer extrema on the same L2 terrain.
+  const X = (x) => width / 2 + (x - cx) * scale, Y = (y) => height / 2 - (y - cy) * scale;
+  const px = (p) => X(points[p * 2]), py = (p) => Y(points[p * 2 + 1]);
+  const cache = new Map();
+  let painted = $state.raw(null), error = $state(""), cursor = $state.raw(null);
+
+  $effect(() => {
+    const key = `${variant}_L${level}`;
+    error = "";
+    if (cache.has(key)) { painted = cache.get(key); return; }
+    const controller = new AbortController();
+    loadTerrain(lens, key, controller.signal).then((out) => {
+      if (controller.signal.aborted) return;
+      cache.set(key, out);
+      painted = out;
+    }, (e) => { if (!controller.signal.aborted) error = String(e); });
+    return () => controller.abort();
+  });
+
+  // Index all signed points once; hover and the fine-zoom dots only visit nearby cells.
+  const G = 256, sx = G / (x1 - x0), sy = G / (y1 - y0);
+  const col = (x) => Math.max(0, Math.min(G - 1, Math.floor((x - x0) * sx)));
+  const row = (y) => Math.max(0, Math.min(G - 1, Math.floor((y - y0) * sy)));
+  const buckets = Array.from({length: G * G}, () => []);
+  for (let p = 0; p < points.length / 2; p++) buckets[row(points[2*p+1]) * G + col(points[2*p])].push(p);
+  function visit(x, y, dx, dy, fn) {
+    const r1 = row(y + dy), c0 = col(x - dx), c1 = col(x + dx);
+    for (let r = row(y - dy); r <= r1; r++) for (let c = c0; c <= c1; c++)
+      for (const p of buckets[r * G + c]) if (fn(p)) return;
+  }
+
+  // Selection and hover never redraw the terrain. Contour widths stay constant in screen pixels.
+  $effect(() => {
+    if (!painted || !canvas) return;
+    const ratio = window.devicePixelRatio || 1, w = Math.round(width * ratio), h = Math.round(height * ratio);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(painted.canvas, X(x0), Y(y1), (x1 - x0) * scale, (y1 - y0) * scale);
+    ctx.save();
+    ctx.translate(X(0), Y(0));
+    ctx.scale(scale, -scale);
+    for (const [i, path] of painted.contours.entries()) {
+      ctx.lineWidth = (i ? 1.4 : 0.8) / scale;
+      ctx.strokeStyle = i ? "#172d39aa" : "#172d395f";
+      ctx.stroke(path);
+    }
+    ctx.restore();
+    if (level === 2) {
+      let count = 0;
+      ctx.fillStyle = "#172d3946";
+      visit(cx, cy, width / (2 * scale), height / (2 * scale), (p) => {
+        const x = px(p), y = py(p);
+        if (x >= 0 && x <= width && y >= 0 && y <= height) {
+          ctx.beginPath(); ctx.arc(x, y, 1.4, 0, 2 * Math.PI); ctx.fill(); count++;
+        }
+        return count >= 2000;
+      });
+    }
+  });
+
+  const selection = $derived(selected == null ? "" : prettyPin(pins.find((p) => p.point === selected)?.name)
+    ?? `${JSON.stringify(lens.names[selected >> 1])} (${selected & 1 ? "−" : "+"})`);
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = "600 13px system-ui, sans-serif";
+  const labels = $derived.by(() => {
+    if (!painted) return [];
+    const shown = [], remaining = [{peak:8, basin:4}, {peak:24, basin:12}, {peak:50, basin:20}, {peak:60, basin:30}][labelLevel];
+    const key = labelLevel === 3 ? painted.key.replace(/_L2$/, "_L3") : painted.key;
+    const candidates = (lens.landmarks[key] ?? lens.landmarks[painted.key]).slice().sort((a,b) => Math.abs(b.elevation) - Math.abs(a.elevation));
+    const selBox = selected == null ? null : (() => {
+      const sx = px(selected), sy = py(selected), pw = measure.measureText(`Selected: ${selection}`).width + 26;
+      const left = sx > width / 2, below = sy < 38;
+      return { sx, sy, x0: left ? sx - pw - 10 : sx + 8, x1: left ? sx - 8 : sx + pw + 10, y0: below ? sy + 4 : sy - 32, y1: below ? sy + 34 : sy - 2 };
+    })();
+    for (const m of candidates) {
+      const x = X(m.x), y = Y(m.y);
+      if (!remaining[m.kind] || x < 0 || x > width || y < 0 || y > height) continue;
+      const text = m.text;
+      const half = measure.measureText(text).width / 2 + 4;
+      if (shown.some((a) => Math.abs(a.x - x) < a.half + half && Math.abs(a.y - y) < 18)) continue;
+      if (pins.some((p) => Math.abs(px(p.point) - x) < half + 6 && Math.abs(py(p.point) - (y - 10)) < 9)) continue;
+      if (selBox && (
+        (x + half > selBox.x0 && x - half < selBox.x1 && y > selBox.y0 && y - 18 < selBox.y1) ||
+        (Math.abs(selBox.sx - x) < half + 18 && Math.abs(selBox.sy - (y - 10)) < 20)
+      )) continue;
+      shown.push({ ...m, text, half, x, y: y - 10 });
+      remaining[m.kind]--;
+    }
+    return shown;
+  });
+  function hit([x,y], pinRadiusSq = 225) {
+    let best = pinRadiusSq, result = null;
+    for (const pin of pins) {
+      const d = (px(pin.point)-x)**2 + (py(pin.point)-y)**2;
+      if (d < best) { best = d; result = {point: pin.point, pin: pin.name}; }
+    }
+    if (result) return result;
+    for (const m of labels) if (Math.abs(m.x-x) < m.half && Math.abs(m.y-y) < 9) return {point: m.point};
+    best = 144;
+    visit(cx + (x-width/2)/scale, cy - (y-height/2)/scale, 12/scale, 12/scale, (p) => {
+      const d = (px(p)-x)**2 + (py(p)-y)**2;
+      if (d < best) { best = d; result = {point:p}; }
+    });
+    return result;
+  }
+  const hovered = $derived(cursor ? hit(cursor, 144) : (selected != null ? { point: selected, pin: pins.find((p) => p.point === selected)?.name } : null));
+  const gridRange = $derived(meta.grid_range?.[variant] ?? null);
+  const allPositive = $derived(gridRange ? gridRange[0] >= 0 : false);
+  const isHovering = $derived(Boolean(cursor && hit(cursor, 144)));
+  const hoverPin = $derived(hovered && (hovered.pin ?? pins.find((p) => p.point === hovered.point)?.name));
+
+  const navigation = zoomBehavior().scaleExtent([0.5, 64]).clickDistance(4).duration(0)
+    .on("zoom", (e) => { transform = e.transform; });
+  const zoomAt = (by) => select(el).call(navigation.scaleBy, by);
+  const reset = () => select(el).call(navigation.transform, zoomIdentity);
+  // Recenter only on a new offscreen selection, never while the reader is panning.
+  $effect(() => {
+    const p = selected;
+    if (p == null) return;
+    untrack(() => {
+      if (!el || width <= 1 || height <= 1) return;
+      if (px(p) < 0 || px(p) > width || py(p) < 0 || py(p) > height)
+        select(el).call(navigation.translateTo, transform.invertX(px(p)), transform.invertY(py(p)));
+    });
+  });
+  onMount(() => {
+    const surface = select(el).call(navigation)
+      .on("pointermove.preview", (e) => { if (!e.buttons) cursor = pointer(e, el); })
+      .on("pointerleave.preview", () => { cursor = null; })
+      .on("click.select", (e) => {
+        cursor = pointer(e, el);
+        const u = hit(cursor);
+        if (u?.pin) onpin(u.pin); else if (u) onpick(u.point);
+      });
+    return () => surface.on(".zoom", null).on(".preview", null).on(".select", null);
+  });
+</script>
+
+<div class="map">
+  <div class="surface" role="application" aria-label="Lens map" bind:this={el} bind:clientWidth={width} bind:clientHeight={height}>
+    <canvas bind:this={canvas}></canvas>
+    <svg aria-hidden="true" width="100%" height="100%">
+      {#each labels as m}<text x={m.x} y={m.y} fill={m.kind === "peak" ? "#281a0c" : "#103c5c"}>{m.text}</text>{/each}
+      {#each pins as pin}
+        {@const isEig = (pin.point >> 1) < meta.n_special}
+        <circle cx={px(pin.point)} cy={py(pin.point)} r={isEig ? 4.8 : (transform.k < 2 ? 2.5 : 3.4)} fill={isEig ? "#0f2230" : "#1f3a4d"} fill-opacity={isEig ? 0.95 : 0.78} stroke="white" stroke-width={isEig ? 1.5 : 0.85} />
+      {/each}
+    </svg>
+    {#if selected != null}
+      {@const x = px(selected)}{@const y = py(selected)}
+      {#if x >= 0 && x <= width && y >= 0 && y <= height}
+        <div class="marker" class:left={x > width/2} class:below={y < 38} style:left="{x}px" style:top="{y}px"><span>Selected: {selection}</span></div>
+      {/if}
+    {/if}
+  </div>
+  <div class="zoom"><button aria-label="Zoom in" onclick={() => zoomAt(2)}>+</button><button aria-label="Zoom out" onclick={() => zoomAt(0.5)}>−</button><button onclick={reset}>Reset</button></div>
+  <div class="legend">
+    {#if meta.coord_prefix?.includes("jpp-lenses") && gridRange}
+      0-lag gain: {(gridRange[0] / 1000).toFixed(2)} <i style:background={landGradient}></i> {(gridRange[1] / 1000).toFixed(2)} (peaks = highest)
+      <small>Large dots = global modes, small = token peaks/basins · elevation contours (50/75/90/97th pct)</small>
+    {:else if allPositive}
+      Self-gain: +{gridRange[0].toFixed(0)} ×10⁻³ <i style:background={landGradient}></i> +{gridRange[1].toFixed(0)} ×10⁻³ (peaks = highest)
+      <small>Large dots = global modes, small = token peaks/basins · elevation contours (50/75/90/97th pct)</small>
+    {:else}
+      Self-gain: {gridRange ? gridRange[0].toFixed(0) : "−4"} ×10⁻³ (trench) <i class="bipolar-bar" style:background={legendGradient}><span>0</span></i> +{gridRange ? gridRange[1].toFixed(0) : "3"} ×10⁻³ (peaks)
+      <small>Large dots = global modes, small = token peaks/trenches · coastline = 0, elevation rings = 65/90th pct</small>
+    {/if}
+  </div>
+  <div class="zoomnote">{error || `Zoom: ${["overview", "medium", "fine", "local"][labelLevel]}`}</div>
+</div>
+{#if isHovering && hovered}
+<div class="tip-slim">
+  <strong>Hover · </strong>{@html tooltip(hovered.point, hoverPin)}
+</div>
+{/if}
+
+<style>
+  .tip-slim { padding: 5px 1.2em; font-size: 13px; line-height: 1.4; color: #354c60; border-bottom: 1px solid #dae3e4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fafcfc; }
+  .surface, canvas, svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .surface { touch-action: none; user-select: none; cursor: crosshair; }
+  .surface:active { cursor: grabbing; }
+  canvas, svg { pointer-events: none; }
+  text { font: italic 500 12.5px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; stroke: white; stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; opacity: 0.85; }
+  .zoom { position: absolute; left: 10px; top: 8px; display: flex; background: #fffe; border: 1px solid #bfd0d3; border-radius: 5px; }
+  .zoom button { font-size: 18px; padding: 3px 9px; min-width: 32px; }
+  .zoom button:last-child { font-size: 13px; }
+  .zoom button:hover { background: #eff6f5; }
+  .marker { position: absolute; z-index: 2; pointer-events: none; }
+  .marker::before { content: ""; position: absolute; inset: -10px; border: 3px solid #142530; border-radius: 50%; box-shadow: 0 0 0 2px white, inset 0 0 0 2px white; }
+  .marker span { position: absolute; left: 9px; bottom: 9px; padding: 3px 8px; border-radius: 4px; color: white; background: #142530; box-shadow: 0 0 0 1.5px white, 0 2px 8px #0004; font: 600 13px/18px system-ui; white-space: nowrap; max-width: min(55vw, 440px); overflow: hidden; text-overflow: ellipsis; }
+  .marker.left span { left: auto; right: 9px; }
+  .marker.below span { top: 9px; bottom: auto; }
+</style>

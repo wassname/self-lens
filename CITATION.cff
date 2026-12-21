@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use Self-Lens or the Lens Explorer in your research, please cite it as below."
+type: software
+title: "Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models"
+authors:
+  - family-names: Clark
+    given-names: Michael J.
+    alias: wassname
+repository-code: "https://github.com/wassname/self-lens"
+url: "https://wassname.github.io/self-lens/"
+license: MIT
+abstract: "Full-rank long-lag KV Jacobian lenses (L -> L56, 64-128 tokens later) and an interactive map explorer for discovering and steering self-reinforcing and self-opposing reasoning modes in large language models."
+keywords:
+  - mechanistic-interpretability
+  - activation-steering
+  - jacobian-lens
+  - reasoning-models
+  - qwen

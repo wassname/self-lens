@@ -1,0 +1,31 @@
+[project]
+name = "self-lens"
+version = "0.1.0"
+description = "Long-lag KV Jacobian lenses and interactive explorer for self-steering modes in reasoning models."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "datasets",
+    "einops",
+    "huggingface-hub",
+    "numpy",
+    "safetensors",
+    "scipy",
+    "torch",
+    "tqdm",
+    "transformers",
+    "umap-learn",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+norecursedirs = ["tdd", "temporary", "scratch"]
+
+[tool.uv]
+exclude-newer = "8 days"
