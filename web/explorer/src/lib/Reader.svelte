@@ -12,7 +12,7 @@
   const layer = $derived(lens?.meta.layer ?? 24);
   const modelName = $derived((lens?.meta.model ?? "Qwen/Qwen3.6-27B").replace(/^Qwen\//, ""));
   const isJpp = $derived(Boolean(lens?.meta.coord_prefix?.includes("jpp-lenses") || lens?.meta.coord_prefix?.startsWith("jpp:")));
-  const lensBadge = $derived(isJpp ? `Next-Token Lens · Layer ${layer}` : `Self-Lens · Layer ${layer}`);
+  const lensBadge = $derived(isJpp ? `J++ Lens · Layer ${layer}` : `Self-Lens · Layer ${layer}`);
   const coord = $derived(fullCoord(lens, point));
   const info = $derived(!steered ? "" :
     `Calibrated strength: ${steered.strength}× unit-KL (breakdown at ${steered.c_break ?? "?"}×) · steered through thinking & reply · seed ${steered.seed}`);

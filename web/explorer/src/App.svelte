@@ -194,7 +194,7 @@
 <div class="subtitle">
   <span class="sub-text">
   {#if lens.meta.coord_prefix?.includes("jpp-lenses") || lens.meta.coord_prefix?.startsWith("jpp:")}
-    <b>Qwen3.6-27B next-token baseline.</b> Standard next-token directions for comparison. Click any dot to read its steered reply.
+    <b>Qwen3.6-27B J++ Lens (next-token baseline).</b> Standard single-step Jacobian directions for comparison. Click any dot to read its steered reply.
   {:else}
     <b>Qwen3.6-27B steering map.</b> Click any dot to see how that direction changes the model's thinking and reply.
   {/if}

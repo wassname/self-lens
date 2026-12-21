@@ -5,7 +5,7 @@
 Every point on this map is an internal steering vector inside **Qwen3.6-27B** (a 64-layer thinking model). Adding a vector to the model's internal numbers shifts both its private thinking trace and its final reply.
 
 - **Self-Lens (long-horizon)** measures how a vector added at one layer affects the model's internal state 64 to 128 tokens later. High terrain marks vectors whose effect persists or grows across long thinking traces. Underwater blue trenches (visible on layer 16 and in the dark anti-mode islands) mark vectors whose effect cancels out.
-- **Next-Token Lens (baseline)** measures only how a vector changes the very next token (a standard Jacobian lens from `koayon/jpp-lenses`), shown for direct comparison.
+- **J++ Lens (next-token baseline)** measures only how a vector changes the very next token (a Jacobian lens from `koayon/jpp-lenses`), shown for direct comparison alongside future lenses (J-Lens, R-Lens, and others).
 
 ### Reading the map
 
