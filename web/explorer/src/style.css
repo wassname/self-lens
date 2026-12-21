@@ -19,7 +19,7 @@ select, input[type="search"] { font: inherit; color: inherit; padding: 0.32em; b
 .sub-text { min-width: 0; }
 .layer-pick { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 12px; color: #52697a; }
 .layer-pick select { font-size: 12px; padding: 1px 5px; border-color: #cbd8db; color: #2b4454; background: #fafdfd; }
-.upper { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 50svh; }
+.upper { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) 28px; height: 50svh; }
 .map { position: relative; width: 100%; min-height: 0; overflow: hidden; border-bottom: 1px solid #c4d6d8; background: #e8f0f4; }
 .legend { position: absolute; right: 8px; bottom: 5px; z-index: 2; font-size: 12px; background: rgba(255,255,255,0.94); padding: 12px 8px 4px; border-radius: 4px; pointer-events: none; border: 1px solid #c5d4d7; }
 .legend i { display: inline-block; width: 132px; height: 10px; vertical-align: middle; position: relative; border: 1px solid rgba(20, 37, 48, 0.34); border-radius: 2px; box-sizing: border-box; }

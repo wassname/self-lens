@@ -190,25 +190,30 @@
     }
     return shown;
   });
-  function hit([x,y], pinRadiusSq = 225) {
-    let best = pinRadiusSq, result = null;
+  // Magnetic demo-pin snap at overview/medium zoom (k < 4) so desktop clicks and phone taps easily hit dots.
+  // Zooming in (k >= 4) or searching unlocks all individual vocabulary points.
+  function hit([x, y], { click = false } = {}) {
+    const snapDemosOnly = transform.k < 4;
+    const pinR = click ? (snapDemosOnly ? 52 : 24) : (snapDemosOnly ? 44 : 18);
+    let best = pinR * pinR, result = null;
     for (const pin of pins) {
-      const d = (px(pin.point)-x)**2 + (py(pin.point)-y)**2;
-      if (d < best) { best = d; result = {point: pin.point, pin: pin.name}; }
+      const d = (px(pin.point) - x) ** 2 + (py(pin.point) - y) ** 2;
+      if (d < best) { best = d; result = { point: pin.point, pin: pin.name }; }
     }
-    if (result) return result;
-    for (const m of labels) if (Math.abs(m.x-x) < m.half && Math.abs(m.y-y) < 9) return {point: m.point};
+    if (result || snapDemosOnly) return result;
+    for (const m of labels) if (Math.abs(m.x - x) < m.half && Math.abs(m.y - y) < 9) return { point: m.point };
     best = 144;
-    visit(cx + (x-width/2)/scale, cy - (y-height/2)/scale, 12/scale, 12/scale, (p) => {
-      const d = (px(p)-x)**2 + (py(p)-y)**2;
-      if (d < best) { best = d; result = {point:p}; }
+    visit(cx + (x - width / 2) / scale, cy - (y - height / 2) / scale, 12 / scale, 12 / scale, (p) => {
+      const d = (px(p) - x) ** 2 + (py(p) - y) ** 2;
+      if (d < best) { best = d; result = { point: p }; }
     });
     return result;
   }
-  const hovered = $derived(cursor ? hit(cursor, 144) : (selected != null ? { point: selected, pin: pins.find((p) => p.point === selected)?.name } : null));
+  const hoverHit = $derived(cursor ? hit(cursor, { click: false }) : null);
+  const hovered = $derived(hoverHit ?? (selected != null ? { point: selected, pin: pins.find((p) => p.point === selected)?.name } : null));
   const gridRange = $derived(meta.grid_range?.[variant] ?? null);
   const allPositive = $derived(gridRange ? gridRange[0] >= 0 : false);
-  const isHovering = $derived(Boolean(cursor && hit(cursor, 144)));
+  const isHovering = $derived(Boolean(hoverHit));
   const hoverPin = $derived(hovered && (hovered.pin ?? pins.find((p) => p.point === hovered.point)?.name));
 
   const navigation = zoomBehavior().scaleExtent([0.5, 64]).clickDistance(4).duration(0)
@@ -231,7 +236,7 @@
       .on("pointerleave.preview", () => { cursor = null; })
       .on("click.select", (e) => {
         cursor = pointer(e, el);
-        const u = hit(cursor);
+        const u = hit(cursor, { click: true });
         if (u?.pin) onpin(u.pin); else if (u) onpick(u.point);
       });
     return () => surface.on(".zoom", null).on(".preview", null).on(".select", null);
@@ -247,6 +252,9 @@
         {@const isEig = (pin.point >> 1) < meta.n_special}
         <circle cx={px(pin.point)} cy={py(pin.point)} r={isEig ? 4.8 : (transform.k < 2 ? 2.5 : 3.4)} fill={isEig ? "#0f2230" : "#1f3a4d"} fill-opacity={isEig ? 0.95 : 0.78} stroke="white" stroke-width={isEig ? 1.5 : 0.85} />
       {/each}
+      {#if isHovering && hoverHit && hoverHit.point !== selected}
+        <circle cx={px(hoverHit.point)} cy={py(hoverHit.point)} r="10.5" fill="rgba(15,92,110,0.14)" stroke="#0f5c6e" stroke-width="2" />
+      {/if}
       {#each regionTags as tag}
         <line x1={tag.ax} y1={tag.ay} x2={tag.x} y2={tag.y} stroke="#163547" stroke-opacity="0.62" stroke-width="1.35" stroke-dasharray="3 2.5" />
         <circle cx={tag.ax} cy={tag.ay} r="3" fill="#ffffff" stroke="#163547" stroke-width="1.5" />
@@ -277,16 +285,19 @@
       <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {/if}
   </div>
-  <div class="zoomnote">{error || `Zoom: ${["overview", "medium", "fine", "local"][labelLevel]}`}</div>
+  <div class="zoomnote">{error || `Zoom: ${["overview", "medium", "fine", "local"][labelLevel]} · ${transform.k < 4 ? "snaps to demos" : "all words"}`}</div>
 </div>
-{#if isHovering && hovered}
-<div class="tip-slim">
-  <strong>Hover · </strong>{@html tooltip(hovered.point, hoverPin)}
+<div class="tip-slim" class:idle={!isHovering}>
+  {#if isHovering && hovered}
+    <strong>Snap preview ·&nbsp;</strong>{@html tooltip(hovered.point, hoverPin)}
+  {:else}
+    <span>Hover or tap near any dot to snap to a demo · zoom in or search to inspect single words</span>
+  {/if}
 </div>
-{/if}
 
 <style>
-  .tip-slim { padding: 5px 1.2em; font-size: 13px; line-height: 1.4; color: #354c60; border-bottom: 1px solid #dae3e4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fafcfc; }
+  .tip-slim { height: 28px; line-height: 28px; padding: 0 1.2em; min-width: 0; max-width: 100%; font-size: 13px; color: #2b4454; border-bottom: 1px solid #dae3e4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fafcfc; }
+  .tip-slim.idle { color: #637a8a; }
   .surface, canvas, svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .surface { touch-action: none; user-select: none; cursor: crosshair; }
   .surface:active { cursor: grabbing; }
