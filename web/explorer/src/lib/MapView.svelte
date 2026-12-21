@@ -12,7 +12,7 @@
   // App keys the map by lens. Coordinates and the index are immutable for this mount.
   const { points, meta } = untrack(() => lens);
   const [x0, y0, x1, y1] = meta.bounds;
-  const fit = $derived(Math.min(width / (x1 - x0), height / (y1 - y0)));
+  const fit = $derived(0.84 * Math.min(width / (x1 - x0), height / (y1 - y0)));
   let transform = $state.raw(zoomIdentity);
   const cx = $derived((x0+x1)/2 + (transform.invertX(width/2) - width/2) / fit);
   const cy = $derived((y0+y1)/2 - (transform.invertY(height/2) - height/2) / fit);
@@ -84,23 +84,103 @@
     ?? `${JSON.stringify(lens.names[selected >> 1])} (${selected & 1 ? "−" : "+"})`);
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = "600 13px system-ui, sans-serif";
+  const selBox = $derived.by(() => {
+    if (selected == null) return null;
+    const sx = px(selected), sy = py(selected);
+    const pw = Math.min(measure.measureText(`Selected: ${selection}`).width + 26, Math.min(width * 0.55, 440));
+    const left = sx > width / 2, below = sy < 44;
+    return { sx, sy, left, below, x0: left ? sx - pw - 10 : sx + 8, x1: left ? sx - 8 : sx + pw + 10, y0: below ? sy + 4 : sy - 34, y1: below ? sy + 36 : sy - 2 };
+  });
+
+  // Direct cartographic region callouts placed OUTSIDE each cluster's dots with leader lines and zero collisions.
+  const regionTags = $derived.by(() => {
+    const pct = (arr, q) => {
+      const s = arr.slice().sort((a, b) => a - b);
+      return s[Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * q)))];
+    };
+    const out = [];
+    const pinPts = pins.map((p) => [px(p.point), py(p.point)]);
+    const overlapBox = (ax0, ax1, ay0, ay1, bx0, bx1, by0, by1) =>
+      ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0;
+    const addCluster = (title, sub, items, preferOrder) => {
+      if (items.length < 3 || width < 200 || height < 120) return;
+      const xs = items.map((p) => px(p.point));
+      const ys = items.map((p) => py(p.point));
+      const cx0 = pct(xs, 0.5), cy0 = pct(ys, 0.5);
+      const bx0 = pct(xs, 0.1), bx1 = pct(xs, 0.9), by0 = pct(ys, 0.1), by1 = pct(ys, 0.9);
+      const w = Math.max(title.length * 7.2, (sub?.length ?? 0) * 5.6) + 20;
+      const h = sub ? 32 : 20;
+      const cands = [
+        { k: "E", x: bx1 + w / 2 + 44, y: cy0 },
+        { k: "W", x: bx0 - w / 2 - 44, y: cy0 },
+        { k: "N", x: cx0, y: by0 - h / 2 - 38 },
+        { k: "S", x: cx0, y: by1 + h / 2 + 38 },
+        { k: "NE", x: bx1 + w / 2 + 38, y: by0 - h / 2 - 22 },
+        { k: "SE", x: bx1 + w / 2 + 38, y: by1 + h / 2 + 22 },
+        { k: "NW", x: bx0 - w / 2 - 38, y: by0 - h / 2 - 22 },
+        { k: "SW", x: bx0 - w / 2 - 38, y: by1 + h / 2 + 22 },
+        { k: "E2", x: bx1 + w / 2 + 62, y: cy0 - 38 },
+        { k: "E3", x: bx1 + w / 2 + 62, y: cy0 + 38 },
+        { k: "W2", x: bx0 - w / 2 - 62, y: cy0 - 38 },
+        { k: "W3", x: bx0 - w / 2 - 62, y: cy0 + 38 },
+      ];
+      let best = null, bestScore = Infinity;
+      for (const c of cands) {
+        const x = Math.max(w / 2 + 12, Math.min(width - w / 2 - 12, c.x));
+        const y = Math.max(h / 2 + 10, Math.min(height - h / 2 - 10, c.y));
+        const rx0 = x - w / 2 - 4, rx1 = x + w / 2 + 4, ry0 = y - h / 2 - 4, ry1 = y + h / 2 + 4;
+        let score = 0.15 * Math.hypot(x - cx0, y - cy0);
+        const prefIdx = preferOrder.indexOf(c.k);
+        if (prefIdx >= 0) score -= (preferOrder.length - prefIdx) * 18;
+        // Avoid top-left zoom box, bottom-left zoomnote, bottom-right legend
+        if (overlapBox(rx0, rx1, ry0, ry1, 0, 145, 0, 52)) score += 20000;
+        if (overlapBox(rx0, rx1, ry0, ry1, 0, 130, height - 38, height)) score += 20000;
+        if (overlapBox(rx0, rx1, ry0, ry1, width - 340, width, height - 60, height)) score += 20000;
+        // Avoid Selected: callout and target ring
+        if (selBox && overlapBox(rx0, rx1, ry0, ry1, selBox.x0 - 10, selBox.x1 + 10, selBox.y0 - 10, selBox.y1 + 10)) score += 15000;
+        if (selBox && overlapBox(rx0, rx1, ry0, ry1, selBox.sx - 22, selBox.sx + 22, selBox.sy - 22, selBox.sy + 22)) score += 8000;
+        // Avoid previously placed region tags
+        for (const o of out) {
+          if (overlapBox(rx0, rx1, ry0, ry1, o.x - o.w / 2 - 8, o.x + o.w / 2 + 8, o.y - o.h / 2 - 8, o.y + o.h / 2 + 8)) score += 15000;
+        }
+        // Avoid covering any dots on the map (and add a 16px buffer around dots for terrain coastline clearance)
+        for (const [pxi, pyi] of pinPts) {
+          if (pxi >= rx0 - 14 && pxi <= rx1 + 14 && pyi >= ry0 - 14 && pyi <= ry1 + 14) score += 400;
+        }
+        if (score < bestScore) { bestScore = score; best = { title, sub, x, y, w, h, ax: cx0, ay: cy0 }; }
+      }
+      if (best && bestScore < 12000) out.push(best);
+    };
+    const sidePref = (items) => {
+      if (!items.length) return ["E", "W", "N", "S"];
+      const mx = pct(items.map((p) => px(p.point)), 0.5);
+      return mx >= width * 0.5 ? ["E", "NE", "SE", "E2", "E3", "S", "N", "W"] : ["W", "NW", "SW", "W2", "W3", "N", "S", "E"];
+    };
+    const namedPins = pins.filter((p) => p.name.startsWith("named "));
+    const darkPosPins = pins.filter((p) => p.name.startsWith("Dark+"));
+    const darkNegPins = pins.filter((p) => p.name.startsWith("Dark-"));
+    const oscPins = pins.filter((p) => p.name.startsWith("Osc"));
+    addCluster("ALIGNMENT & MORALITY", "honesty · evil · power · care", namedPins, sidePref(namedPins));
+    addCluster("DARK MODES", "strong later, faint next-token", darkPosPins, sidePref(darkPosPins));
+    addCluster("OSCILLATORY MODES", "slow two-axis loops", oscPins, sidePref(oscPins));
+    addCluster("DARK ANTI-MODES", "cancels later, faint next-token", darkNegPins, sidePref(darkNegPins));
+    return out;
+  });
+
   const labels = $derived.by(() => {
     if (!painted) return [];
-    const shown = [], remaining = [{peak:8, basin:4}, {peak:24, basin:12}, {peak:50, basin:20}, {peak:60, basin:30}][labelLevel];
+    const shown = [], remaining = [{peak:6, basin:3}, {peak:22, basin:10}, {peak:48, basin:18}, {peak:60, basin:30}][labelLevel];
     const key = labelLevel === 3 ? painted.key.replace(/_L2$/, "_L3") : painted.key;
     const candidates = (lens.landmarks[key] ?? lens.landmarks[painted.key]).slice().sort((a,b) => Math.abs(b.elevation) - Math.abs(a.elevation));
-    const selBox = selected == null ? null : (() => {
-      const sx = px(selected), sy = py(selected), pw = measure.measureText(`Selected: ${selection}`).width + 26;
-      const left = sx > width / 2, below = sy < 38;
-      return { sx, sy, x0: left ? sx - pw - 10 : sx + 8, x1: left ? sx - 8 : sx + pw + 10, y0: below ? sy + 4 : sy - 32, y1: below ? sy + 34 : sy - 2 };
-    })();
     for (const m of candidates) {
       const x = X(m.x), y = Y(m.y);
       if (!remaining[m.kind] || x < 0 || x > width || y < 0 || y > height) continue;
       const text = m.text;
+      if (/cloud #|frontier #/i.test(text)) continue;
       const half = measure.measureText(text).width / 2 + 4;
-      if (shown.some((a) => Math.abs(a.x - x) < a.half + half && Math.abs(a.y - y) < 18)) continue;
-      if (pins.some((p) => Math.abs(px(p.point) - x) < half + 6 && Math.abs(py(p.point) - (y - 10)) < 9)) continue;
+      if (regionTags.some((t) => Math.abs(t.x - x) < t.w / 2 + half + 10 && Math.abs(t.y - (y - 10)) < t.h / 2 + 16)) continue;
+      if (shown.some((a) => Math.abs(a.x - x) < a.half + half + 4 && Math.abs(a.y - y) < 23)) continue;
+      if (pins.some((p) => Math.abs(px(p.point) - x) < half + 10 && Math.abs(py(p.point) - (y - 10)) < 14)) continue;
       if (selBox && (
         (x + half > selBox.x0 && x - half < selBox.x1 && y > selBox.y0 && y - 18 < selBox.y1) ||
         (Math.abs(selBox.sx - x) < half + 18 && Math.abs(selBox.sy - (y - 10)) < 20)
@@ -167,6 +247,15 @@
         {@const isEig = (pin.point >> 1) < meta.n_special}
         <circle cx={px(pin.point)} cy={py(pin.point)} r={isEig ? 4.8 : (transform.k < 2 ? 2.5 : 3.4)} fill={isEig ? "#0f2230" : "#1f3a4d"} fill-opacity={isEig ? 0.95 : 0.78} stroke="white" stroke-width={isEig ? 1.5 : 0.85} />
       {/each}
+      {#each regionTags as tag}
+        <line x1={tag.ax} y1={tag.ay} x2={tag.x} y2={tag.y} stroke="#163547" stroke-opacity="0.62" stroke-width="1.35" stroke-dasharray="3 2.5" />
+        <circle cx={tag.ax} cy={tag.ay} r="3" fill="#ffffff" stroke="#163547" stroke-width="1.5" />
+        <g class="region-tag" transform="translate({tag.x},{tag.y})">
+          <rect x={-tag.w / 2} y={-tag.h / 2} width={tag.w} height={tag.h} rx="5" fill="rgba(255,255,255,0.95)" stroke="rgba(18,44,60,0.34)" stroke-width="1" />
+          <text class="region-title" y={tag.sub ? -5 : 0}>{tag.title}</text>
+          {#if tag.sub}<text class="region-sub" y="8">{tag.sub}</text>{/if}
+        </g>
+      {/each}
     </svg>
     {#if selected != null}
       {@const x = px(selected)}{@const y = py(selected)}
@@ -178,14 +267,14 @@
   <div class="zoom"><button aria-label="Zoom in" onclick={() => zoomAt(2)}>+</button><button aria-label="Zoom out" onclick={() => zoomAt(0.5)}>−</button><button onclick={reset}>Reset</button></div>
   <div class="legend">
     {#if meta.coord_prefix?.includes("jpp-lenses") && gridRange}
-      0-lag gain: {(gridRange[0] / 1000).toFixed(2)} <i style:background={landGradient}></i> {(gridRange[1] / 1000).toFixed(2)} (peaks = highest)
-      <small>Large dots = global modes, small = token peaks/basins · elevation contours (50/75/90/97th pct)</small>
+      Next-token pull: lower <i style:background={landGradient}></i> higher
+      <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {:else if allPositive}
-      Self-gain: +{gridRange[0].toFixed(0)} ×10⁻³ <i style:background={landGradient}></i> +{gridRange[1].toFixed(0)} ×10⁻³ (peaks = highest)
-      <small>Large dots = global modes, small = token peaks/basins · elevation contours (50/75/90/97th pct)</small>
+      Long-term pull: lower <i style:background={landGradient}></i> higher
+      <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {:else}
-      Self-gain: {gridRange ? gridRange[0].toFixed(0) : "−4"} ×10⁻³ (trench) <i class="bipolar-bar" style:background={legendGradient}><span>0</span></i> +{gridRange ? gridRange[1].toFixed(0) : "3"} ×10⁻³ (peaks)
-      <small>Large dots = global modes, small = token peaks/trenches · coastline = 0, elevation rings = 65/90th pct</small>
+      Long-term pull: opposes <i class="bipolar-bar" style:background={legendGradient}><span>0</span></i> reinforces
+      <small>Large dots = broad modes · small dots = words &amp; concepts</small>
     {/if}
   </div>
   <div class="zoomnote">{error || `Zoom: ${["overview", "medium", "fine", "local"][labelLevel]}`}</div>
@@ -202,14 +291,16 @@
   .surface { touch-action: none; user-select: none; cursor: crosshair; }
   .surface:active { cursor: grabbing; }
   canvas, svg { pointer-events: none; }
-  text { font: italic 500 12.5px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; stroke: white; stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; opacity: 0.85; }
+  text { font: italic 600 12.5px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; stroke: rgba(255,255,255,0.96); stroke-width: 3.6px; stroke-linejoin: round; paint-order: stroke; opacity: 0.93; }
+  .region-title { font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0.08em; fill: #0d2b3b; stroke: rgba(255, 255, 255, 0.96); stroke-width: 4px; opacity: 1; }
+  .region-sub { font: 500 10px/1 system-ui, sans-serif; fill: #355061; stroke: rgba(255, 255, 255, 0.96); stroke-width: 3.5px; opacity: 0.95; }
   .zoom { position: absolute; left: 10px; top: 8px; display: flex; background: #fffe; border: 1px solid #bfd0d3; border-radius: 5px; }
   .zoom button { font-size: 18px; padding: 3px 9px; min-width: 32px; }
   .zoom button:last-child { font-size: 13px; }
   .zoom button:hover { background: #eff6f5; }
   .marker { position: absolute; z-index: 2; pointer-events: none; }
   .marker::before { content: ""; position: absolute; inset: -10px; border: 3px solid #142530; border-radius: 50%; box-shadow: 0 0 0 2px white, inset 0 0 0 2px white; }
-  .marker span { position: absolute; left: 9px; bottom: 9px; padding: 3px 8px; border-radius: 4px; color: white; background: #142530; box-shadow: 0 0 0 1.5px white, 0 2px 8px #0004; font: 600 13px/18px system-ui; white-space: nowrap; max-width: min(55vw, 440px); overflow: hidden; text-overflow: ellipsis; }
-  .marker.left span { left: auto; right: 9px; }
-  .marker.below span { top: 9px; bottom: auto; }
+  .marker span { position: absolute; left: 16px; bottom: 12px; padding: 3px 8px; border-radius: 4px; color: white; background: #142530; box-shadow: 0 0 0 1.5px white, 0 2px 8px #0004; font: 600 13px/18px system-ui; white-space: nowrap; max-width: min(55vw, 440px); overflow: hidden; text-overflow: ellipsis; }
+  .marker.left span { left: auto; right: 16px; }
+  .marker.below span { top: 12px; bottom: auto; }
 </style>

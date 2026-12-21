@@ -39,6 +39,7 @@ def main() -> None:
     ap.add_argument("--device", default="auto", choices=("auto", "cuda", "cpu"))
     ap.add_argument("--label", default=None, help="Optional concise dropdown label for manifest.json")
     ap.add_argument("--jpp-only", action="store_true", help="Export 0-lag koayon J++ lens at --layer (contrasting lens vs long-lag KV self-lens)")
+    ap.add_argument("--include-strange", action="store_true", help="Include 40 Dark+/Dark-/Osc strange modes + 2,400 non-vocab frontier points as outer UMAP islands")
     ap.add_argument("--only-pins", action="store_true", help="Reuse existing UMAP & terrain and only rebuild spatially-spread demo pins")
     ap.add_argument("--refresh-readouts", action="store_true", help="Reuse existing UMAP/terrain/pins and only refresh pure-word tops.i32 + readout25.json")
     args = ap.parse_args()
@@ -90,13 +91,12 @@ def main() -> None:
 
     rng = torch.Generator().manual_seed(20261218)
     rand_vecs = F.normalize(torch.randn(5, D, generator=rng), dim=1)
-    special = torch.cat([pos_vecs, neg_vecs, rand_vecs], dim=0)  # [45, D]
+    special_parts = [pos_vecs, neg_vecs, rand_vecs]
     special_names = (
         [f"Self e+{i + 1}" for i in range(30)]
         + [f"Self e-{i + 1}" for i in range(10)]
         + [f"Random {i + 1}" for i in range(5)]
     )
-    ns = len(special_names)
 
     # Load W_U, norm_w, J_write, J_read
     with safe_open(SNAP / "model-00008-of-00015.safetensors", framework="pt", device="cpu") as f:
@@ -108,9 +108,31 @@ def main() -> None:
     J_r = torch.eye(D, device=dev, dtype=torch.float32) if args.jpp_only else jpp[read_layer].float().to(dev)
     del jpp
 
+    strange_basis = None
+    frontier_vecs = None
+    frontier_names: list[str] = []
+    if args.include_strange and not args.jpp_only:
+        from slow_modes.self_lens.strange import build_strange_frontier_cloud, extract_strange_modes
+        sm = extract_strange_modes(M_full, J_w.cpu(), n_dark_pos=12, n_dark_neg=8, n_osc_planes=10)
+        osc_interleaved = torch.stack([sm["osc_a"], sm["osc_b"]], dim=1).reshape(20, D)
+        strange_basis = torch.cat([sm["dark_pos"], sm["dark_neg"], osc_interleaved], dim=0)  # [40, D]
+        special_parts.append(strange_basis)
+        special_names += (
+            [f"Dark+{i + 1}" for i in range(12)]
+            + [f"Dark-{i + 1}" for i in range(8)]
+            + [f"Osc{i + 1}{ab}" for i in range(10) for ab in ("A", "B")]
+        )
+        frontier_vecs, frontier_names = build_strange_frontier_cloud(
+            M_full, J_w.cpu(), n_dark_cloud=48, n_osc_cloud=48, n_mix_cloud=2400, n_rand_cloud=2400, seed=42
+        )
+        print(f"Added 40 strange modes + {len(frontier_names)} non-vocab frontier cloud points", flush=True)
+
+    special = torch.cat(special_parts, dim=0)
+    ns = len(special_names)
+
     V = W_U.shape[0]
     tok = AutoTokenizer.from_pretrained(str(SNAP))
-    labels = [tok.decode([i]) for i in range(V)]
+    labels = [tok.decode([i]) for i in range(V)] + frontier_names
 
     # Build normalized write directions for every vocabulary token: v_t = normalize(J_w^T @ ((W_U - mean)*(1+norm_w)))
     scale_w = (1.0 + norm_w).to(dev)
@@ -120,7 +142,8 @@ def main() -> None:
     for s in range(0, V, 8192):
         blk = (W_U_gpu[s : s + 8192].float() - W_U_mean) * scale_w
         bank[s : s + 8192] = F.normalize(blk @ J_w, dim=1).cpu()
-    P = torch.cat([special, bank], dim=0)  # [n, D]
+    P_parts = [special, bank] + ([frontier_vecs] if frontier_vecs is not None else [])
+    P = torch.cat(P_parts, dim=0)  # [n, D]
     n = len(P)
     del bank
     print(f"Built {n} directions in {time.monotonic() - t0:.1f}s", flush=True)
@@ -249,12 +272,20 @@ def main() -> None:
         sig_blob = torch.load(sig_path, map_location="cpu", weights_only=True)
         if args.layer in sig_blob.get("layers", {}):
             sl = sig_blob["layers"][args.layer]
-            if len(sl["full"]["se"]) == n:
+            se_saved = (sl["full"]["se"].float() * SCALE).clamp_min(1e-3)
+            if len(se_saved) == n:
                 mean_diff = float((sl["full"]["mean"].float() * SCALE - gain_f).abs().median())
                 assert mean_diff < 1.0, f"Empirical sig alignment mismatch (median diff {mean_diff:.3f})"
-                se_f = (sl["full"]["se"].float() * SCALE).clamp_min(1e-3)
+                se_f = se_saved
                 se_source = f"exact {int(sig_blob.get('n_chunks', kv.get('n_chunks', 16)))}-chunk empirical SE"
                 print(f"Loaded {se_source} from {sig_path} (median mean diff {mean_diff:.4f})", flush=True)
+            elif len(se_saved) == 45 + V and ns > 45:
+                # Copy exact 16-chunk SEs for 45 base modes + V vocab tokens; proxy for added strange/frontier points
+                se_f = (gain_f.abs() * np.sqrt(max(1.0 - split_r, 0.01) / 2.0)).clamp_min(0.5)
+                se_f[:45] = se_saved[:45]
+                se_f[ns : ns + V] = se_saved[45 : 45 + V]
+                se_source = f"exact {int(sig_blob.get('n_chunks', kv.get('n_chunks', 16)))}-chunk SE (+ strange/frontier)"
+                print(f"Loaded {se_source} from {sig_path}", flush=True)
             else:
                 se_f = (gain_f.abs() * np.sqrt(max(1.0 - split_r, 0.01) / 2.0)).clamp_min(0.5)
         else:
@@ -267,19 +298,35 @@ def main() -> None:
         xy = np.fromfile(dest / "points.f32", dtype=np.float32).reshape(-1, 2)
         print(f"Reusing existing UMAP ({len(xy)} pts) from {dest / 'points.f32'}", flush=True)
     else:
-        # PCA 64 on GPU -> UMAP 2D
+        # PCA 64 on vocab (+ orthonormalized strange subspace + orthogonal residual when --include-strange) -> UMAP 2D
         C = torch.zeros(D, D, device=dev, dtype=torch.float64)
-        for s in range(0, n, 16384):
-            x = P[s : s + 16384].to(dev).double()
+        for s in range(ns, ns + V, 16384):
+            x = P[s : min(s + 16384, ns + V)].to(dev).double()
             C += x.T @ x
         _, vecs = torch.linalg.eigh(C)
         pcs = vecs[:, -64:].float()
-        zp = torch.cat([P[s : s + 16384].to(dev) @ pcs for s in range(0, n, 16384)]).cpu().numpy()
+        if strange_basis is not None:
+            # Orthonormalize [64 vocab PCs, 40 strange modes] + orthogonal residual norm so non-vocab strange & random
+            # directions preserve their true distance outside the vocabulary manifold and form genuine outer islands.
+            Q, _ = torch.linalg.qr(torch.cat([pcs, strange_basis.to(dev).T], dim=1))
+            chunks_z = []
+            for s in range(0, n, 16384):
+                xb = P[s : s + 16384].to(dev)
+                proj = xb @ Q
+                resid = (xb - proj @ Q.T).norm(dim=1, keepdim=True) * 1.5
+                chunks_z.append(torch.cat([proj, resid], dim=1).cpu())
+            zp = torch.cat(chunks_z, dim=0).numpy()
+            del Q
+        else:
+            zp = torch.cat([P[s : s + 16384].to(dev) @ pcs for s in range(0, n, 16384)]).cpu().numpy()
         del C, vecs, pcs
         torch.cuda.empty_cache()
 
-        z = np.empty((2 * n, 64), dtype=np.float32)
+        z = np.empty((2 * n, zp.shape[1]), dtype=np.float32)
         z[0::2], z[1::2] = zp, -zp
+        if strange_basis is not None:
+            # Keep orthogonal residual positive for both +v and -v so random badlands cluster cleanly together
+            z[1::2, -1] = zp[:, -1]
         from umap import UMAP
 
         xy = UMAP(
@@ -305,8 +352,8 @@ def main() -> None:
         t = s.strip()
         return s.startswith(" ") and len(t) >= 4 and t.isascii() and t.isalpha()
 
-    readable = np.array([d < ns or clean_landmark_word(labels[d - ns]) for d in direction])
-    readable_any = np.array([d < ns or (len(labels[d - ns].strip()) >= 3 and labels[d - ns].strip().isascii() and labels[d - ns].strip().isalpha()) for d in direction])
+    readable = np.array([d < ns or (d >= ns + V) or clean_landmark_word(labels[d - ns]) for d in direction])
+    readable_any = np.array([d < ns or (d >= ns + V) or (len(labels[d - ns].strip()) >= 3 and labels[d - ns].strip().isascii() and labels[d - ns].strip().isalpha()) for d in direction])
     elev_map = {"full": (gain_f.numpy(), se_f.numpy())}
     landmarks, grids = {}, {}
     if args.only_pins and (dest / "landmarks.json").exists():
@@ -325,7 +372,8 @@ def main() -> None:
             coarse = LEVELS[0][2] * cols / LEVELS[0][0]
             count = smooth(np.ones(len(xy)), width)
             coast = smooth(np.ones(len(xy)), coarse)
-            land = coast > SEA * np.median(coast[coast > 0])
+            sea_thresh = 0.08 if strange_basis is not None else SEA
+            land = coast > sea_thresh * np.median(coast[coast > 0])
             enough = count * 2 * np.pi * width**2 >= 3
             for variant, (gv, sv) in elev_map.items():
                 g_pts, s2_pts = gv[direction], sv[direction] ** 2
@@ -406,6 +454,8 @@ def main() -> None:
         "grid_range": grid_range,
         "n_directions": n,
         "n_special": ns,
+        "n_vocab": V,
+        "has_strange": bool(strange_basis is not None),
         "special_names": special_names,
         "bounds": [float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])],
         "grids": {f"{v}_L{k}": shape for (v, k), shape in grids.items()},
@@ -425,8 +475,10 @@ def main() -> None:
         if args.dataset_id.endswith("_n512"):
             drop_ids.add(args.dataset_id.removesuffix("_n512"))
         existing = [ds for ds in manifest["datasets"] if ds["id"] not in drop_ids]
-        label_str = args.label or meta["title"]
-        manifest["datasets"] = existing + [{"id": args.dataset_id, "label": label_str, "path": f"./datasets/{args.dataset_id}"}]
+        prev = next((ds for ds in manifest["datasets"] if ds["id"] == args.dataset_id), {})
+        label_str = args.label or prev.get("label") or meta["title"]
+        entry = {**prev, "id": args.dataset_id, "label": label_str, "path": f"./datasets/{args.dataset_id}"}
+        manifest["datasets"] = existing + [entry]
         manifest["default"] = manifest.get("default") or args.dataset_id
         manifest_path.write_text(json.dumps(manifest, indent=1))
 
@@ -514,7 +566,7 @@ def main() -> None:
     se_np = se_f.numpy()
     t_np = g_np / np.maximum(se_np, 1e-6)
     is_clean_en = np.array([
-        d >= ns and labels[d - ns].startswith(" ") and 4 <= len(labels[d - ns].strip()) <= 14
+        ns <= d < ns + V and labels[d - ns].startswith(" ") and 4 <= len(labels[d - ns].strip()) <= 14
         and labels[d - ns].strip().isascii() and labels[d - ns].strip().isalpha() and labels[d - ns].strip().islower()
         for d in range(n)
     ])

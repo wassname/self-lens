@@ -17,8 +17,8 @@
   const coord = $derived(fullCoord(lens, point));
   const pinMatch = $derived(pin ?? pins.find((p) => p.point === point)?.name ?? null);
   const r25 = $derived(pinMatch ? lens.readout25?.[pinMatch] ?? null : null);
-  const rawName = $derived(isJpp ? lens.names[d].replace(/^Self /, "J++ ") : lens.names[d]);
-  const name = $derived(pinMatch ? (isJpp ? prettyPin(pinMatch).replace(/^Mode /, "J++ Mode ") : prettyPin(pinMatch)) : `${JSON.stringify(rawName)} (${sign > 0 ? "+" : "−"})`);
+  const rawName = $derived(isJpp ? lens.names[d].replace(/^Self /, "Mode ") : lens.names[d]);
+  const name = $derived(pinMatch ? prettyPin(pinMatch) : `${JSON.stringify(rawName)} (${sign > 0 ? "+" : "−"})`);
   const gNow = $derived(gain(lens, d, variant));
   const gridRange = $derived(lens.meta.grid_range?.[variant] ?? null);
   const r = $derived(ready ? readouts(lens, d, sign) : null);
@@ -52,6 +52,18 @@ if ":tok:" in tag:
     J_L = torch.load(hf_hub_download("koayon/jpp-lenses", "qwen3.6-27b/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
     W_U, nw = model.lm_head.weight.detach().float().cpu(), model.model.norm.weight.detach().float().cpu()
     v = (1 if s == "+" else -1) * torch.nn.functional.normalize(((W_U[int(tid)] - W_U.mean(0)) * (1 + nw)) @ J_L, dim=0)
+elif ":dark" in tag or ":osc" in tag:
+    from slow_modes.self_lens.strange import extract_strange_modes, load_layer_M
+    M = load_layer_M("outputs/self_lens/long_kv_27b_all56_n512/chunks_key_layers.pt", layer)
+    J_L = torch.load(hf_hub_download("koayon/jpp-lenses", "qwen3.6-27b/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
+    sm = extract_strange_modes(M, J_L)
+    m_d = re.search(r":dark([+-])(\\d+)([+-])", tag)
+    if m_d:
+        k, idx, s = m_d.groups()
+        v = (1 if s == "+" else -1) * sm["dark_pos" if k == "+" else "dark_neg"][int(idx) - 1]
+    else:
+        idx, ab, s = re.search(r":osc(\\d+)([AB])([+-])", tag).groups()
+        v = (1 if s == "+" else -1) * sm["osc_a" if ab == "A" else "osc_b"][int(idx) - 1]
 else:
     kind, idx, s = re.search(r":(?:sym|eig)([+-])(\\d+)([+-])", tag).groups()
     if "jpp-lenses" in lens_uri:
@@ -101,28 +113,28 @@ handle.remove()`);
     <input class="coord" type="text" readonly value={coord} size={Math.min(Math.max(coord.length, 32), 56)} onclick={(e) => e.currentTarget.select()} title="Canonical HuggingFace-style lens URI coordinate (unique across lenses & versions)" aria-label="Direction coordinate" />
     <button class="copy-coord" onclick={copyCoord}>{copiedCoord ? "Copied!" : "Copy coord"}</button>
     {#if isJpp}
-      <span class="gain-pill" title={`0-lag ${isTok ? "token" : "global singular mode"} gain (single-token terrain ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Gain: <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
+      <span class="gain-pill" title={`Next-token sensitivity ${(gNow.gain / 1000).toFixed(2)} (map range ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Next-token pull: <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
     {:else}
-      <span class="gain-pill" title={`${isTok ? "Token" : "Global eigenmode"} self-gain ${fmt(gNow)} ×10⁻³${gridRange ? ` (single-token terrain ${gridRange[0] >= 0 ? "+" : ""}${gridRange[0].toFixed(0)}..+${gridRange[1].toFixed(0)} ×10⁻³)` : ""}`}>Gain: <b>{gNow.gain >= 0 ? "+" : ""}{gNow.gain.toFixed(1)} ×10⁻³</b></span>
+      <span class="gain-pill" title={`Long-horizon self-reinforcement ${fmt(gNow)} ×10⁻³ (same pull on both + and − poles of this axis)${gridRange ? `; single-word range ${gridRange[0] >= 0 ? "+" : ""}${gridRange[0].toFixed(0)}..+${gridRange[1].toFixed(0)} ×10⁻³` : ""}`}>Long-term pull: <b>{gNow.gain >= 0 ? "+" : ""}{gNow.gain.toFixed(1)}</b></span>
     {/if}
     {#if r25}<button class="more-toks" onclick={() => (showAll25 = !showAll25)}>{showAll25 ? "Show top 6" : "Show top 25"}</button>{/if}
   </div>
-  {#if !r}<p>Loading readouts…</p>{:else}
+  {#if !r}<p>Loading word associations…</p>{:else}
   {@const wPlus = showAll25 && r25 ? r25.w_pos : r.readout.plus}
   {@const wMinus = showAll25 && r25 ? r25.w_neg : r.readout.minus}
   {@const lPlus = showAll25 && r25 ? r25.r_pos : laterTokens.plus}
   {@const lMinus = showAll25 && r25 ? r25.r_neg : laterTokens.minus}
   {#if isJpp}
   <div class="lensrow">
-    <strong>0-lag L{layer} → L63 readout</strong>
+    <strong>Next-token words</strong>
     <span class="pos">+ {show(wPlus)}</span><span class="neg">− {show(wMinus)}</span>
   </div>
   {:else}
   <div class="lensrow">
-    <strong>Write at L{layer} (direct tokens)</strong>
+    <strong>Direct words (layer {layer})</strong>
     <span class="pos">+ {show(wPlus)}</span><span class="neg">− {show(wMinus)}</span>
   </div>
-  <div class="lensrow"><strong>64–128 tok later (L56)</strong><span class="pos">+ {show(lPlus)}</span><span class="neg">− {show(lMinus)}</span></div>
+  <div class="lensrow"><strong>Words pulled in later</strong><span class="pos">+ {show(lPlus)}</span><span class="neg">− {show(lMinus)}</span></div>
   {/if}
   {/if}
 </aside>
@@ -142,7 +154,7 @@ handle.remove()`);
   .coord { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 1px 6px; font-size: 12px; color: #192f40; }
   .copy-coord { font-size: 11px; padding: 2px 7px; border: 1px solid #bfd0d3; border-radius: 4px; background: white; cursor: pointer; }
   .copy-coord:hover { background: #e8f3f2; }
-  .more-toks { font-size: 10.5px; padding: 0 5px; margin-left: 4px; border: 1px solid #c6d6d9; border-radius: 3px; background: #fafdfd; color: #3d5669; font-weight: 500; cursor: pointer; }
+  .more-toks { font-size: 11px; padding: 2px 7px; margin-left: 2px; border: 1px solid #9eb8be; border-radius: 4px; background: #fff; color: #0f4c5c; font-weight: 600; cursor: pointer; }
   .more-toks:hover { background: #e8f3f2; }
   .gain-pill { font-size: 0.92em; color: #2b4454; cursor: help; }
   .footer-card { margin-top: 0.2em; background: #f6f9f9; }

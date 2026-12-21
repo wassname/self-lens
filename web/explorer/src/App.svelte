@@ -6,7 +6,7 @@
   import MapView from "./lib/MapView.svelte";
   import Readout from "./lib/Readout.svelte";
   import Reader from "./lib/Reader.svelte";
-  import { loadManifest, loadLens, readouts, gain, shortCoord, parseHash, parseHashLens } from "./lib/data.js";
+  import { loadManifest, loadLens, readouts, gain, shortCoord, prettyPin, parseHash, parseHashLens } from "./lib/data.js";
   import content from "./content.md?raw";
 
   let manifest = $state(null), lensId = $state(""), lens = $state.raw(null), ready = $state(false), error = $state("");
@@ -100,22 +100,14 @@
     }
   });
 
-  function fmtCoord(d, s) {
-    const ns = lens.meta.n_special, layer = lens.meta.layer ?? "?", signStr = s > 0 ? "+" : "-";
-    if (d >= ns) return `L${layer}:tok:${signStr}${d - ns}`;
-    if (d < 30) return `L${layer}:eig+${d + 1}${signStr}`;
-    if (d < 40) return `L${layer}:eig-${d - 29}${signStr}`;
-    return `L${layer}:rand${d - 39}${signStr}`;
-  }
-
   function tooltip(p, pinName) {
     const d = p >> 1, s = p & 1 ? -1 : 1, r = ready && readouts(lens, d, s), g = gain(lens, d, variant);
-    const coord = fmtCoord(d, s);
+    const coord = shortCoord(lens, p);
     const words = (x) => esc(x.map((t) => t.trim() || JSON.stringify(t)).join(" · "));
-    const head = `<b>${esc(pinName ?? JSON.stringify(lens.names[d]) + (s > 0 ? " +" : " −"))}</b> <code>${esc(coord)}</code> · self-gain ${g.gain.toFixed(1)}`;
-    if (!r) return `${head} · <i>Loading readouts…</i>`;
-    const full = variant === "full";
-    return `${head} · <b>Later:</b> ${words(full ? r.self.plus : r.selfNoSv1.plus)} · <b>Write:</b> ${words(r.readout.plus)}`;
+    const label = pinName ? prettyPin(pinName) : JSON.stringify(lens.names[d]) + (s > 0 ? " +" : " −");
+    const head = `<b>${esc(label)}</b> <code>${esc(coord)}</code> · pull ${g.gain >= 0 ? "+" : ""}${g.gain.toFixed(1)}`;
+    if (!r) return `${head} · <i>Loading words…</i>`;
+    return `${head} · <b>Later:</b> ${words(r.self.plus)} · <b>Direct:</b> ${words(r.readout.plus)}`;
   }
   const pickPin = (name) => {
     document.querySelector("#readout:popover-open")?.hidePopover();
@@ -165,8 +157,8 @@
           continue;
         }
         const signStr = s ? "−" : "+";
-        const coord = fmtCoord(d, s ? -1 : 1);
-        mapOnly.push({ hasReply: false, label: `◎ ${JSON.stringify(lens.names[d])}${signStr} · ${coord} · no reply · gain ${gain(lens, d, variant).gain.toFixed(1)}`, go: () => pickPoint(pt) });
+        const coord = shortCoord(lens, pt);
+        mapOnly.push({ hasReply: false, label: `◎ ${JSON.stringify(lens.names[d])}${signStr} · ${coord} · map only · pull ${gain(lens, d, variant).gain.toFixed(1)}`, go: () => pickPoint(pt) });
       }
     }
     return [...withReplies, ...replyHits, ...mapOnly];
@@ -194,32 +186,28 @@
     <option value="prose">Prose-only lens</option>
   </select>
   {/if}
-  <div class="search"><input type="search" bind:value={query} placeholder="Search pins, replies, or tokens…" aria-label="Search" />
+  <div class="search"><input type="search" bind:value={query} placeholder="Search concepts, modes, or replies…" aria-label="Search" />
     {#if results.length}<div class="results">{#each results as r}<button class:has-reply={r.hasReply} onclick={() => { r.go(); query = ""; }}>{r.label}</button>{/each}</div>{/if}</div>
-  <label class="toggle"><input type="checkbox" bind:checked={keepJunk} /> byte/punctuation tokens in search</label>
   <button popovertarget="help">About</button>
 </nav>
 {#if lens}
 <div class="subtitle">
   <span class="sub-text">
   {#if lens.meta.coord_prefix?.includes("jpp-lenses") || lens.meta.coord_prefix?.startsWith("jpp:")}
-    <b>0-lag Jacobian lens of {lens.meta.model} (L{lens.meta.layer ?? "?"} → L63, same-token baseline)</b> — green lowlands → gold hills → white peaks show higher immediate sensitivity. Click any dot for steered replies.
+    <b>Qwen3.6-27B next-token baseline.</b> Standard next-token directions for comparison. Click any dot to read its steered reply.
   {:else}
-    <b>Self-steering map of {lens.meta.model} (L{lens.meta.layer ?? "?"} → L56)</b> —
-    {#if gridRange && gridRange[0] >= 0}
-      green lowlands → gold hills → white peaks show stronger self-reinforcement 64–128 tokens later. Click any dot for steered replies.
-    {:else}
-      blue ocean trenches oppose themselves 64–128 tokens later; green → gold → white land reinforces itself (coastline = 0). Click any dot for steered replies.
-    {/if}
+    <b>Qwen3.6-27B steering map.</b> Click any dot to see how that direction changes the model's thinking and reply.
   {/if}
   </span>
   {#if groupDatasets.length > 1}
-    <label class="layer-pick" title="Optional: inspect other depths of this lens (defaults to peak concept layer)">
-      <span>Depth:</span>
+    <label class="layer-pick" title="Optional: inspect other layer depths (defaults to the best layer for this lens)">
+      <span>Layer:</span>
       <select bind:value={lensId} aria-label="Layer depth">
         {#each groupDatasets as d}<option value={d.id}>{d.layer_label ?? d.label}</option>{/each}
       </select>
     </label>
+  {:else if groupDatasets.length === 1}
+    <span class="layer-pick"><span>Layer:</span> <b>{groupDatasets[0].layer_label ?? lens.meta.layer}</b></span>
   {/if}
 </div>
 {/if}

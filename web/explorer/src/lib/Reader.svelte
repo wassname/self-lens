@@ -12,10 +12,10 @@
   const layer = $derived(lens?.meta.layer ?? 24);
   const modelName = $derived((lens?.meta.model ?? "Qwen/Qwen3.6-27B").replace(/^Qwen\//, ""));
   const isJpp = $derived(Boolean(lens?.meta.coord_prefix?.includes("jpp-lenses") || lens?.meta.coord_prefix?.startsWith("jpp:")));
-  const lensBadge = $derived(isJpp ? `0-Lag J++ Lens · ${modelName} L${layer}→L63` : `Long-Lag Self-Lens · ${modelName} L${layer}→L56`);
+  const lensBadge = $derived(isJpp ? `Next-Token Lens · Layer ${layer}` : `Self-Lens · Layer ${layer}`);
   const coord = $derived(fullCoord(lens, point));
-  const info = $derived(!steered || steered.jev == null ? "Not rated by Jev" :
-    `Jev ${steered.jev.toFixed(2)}/4 · seed ${steered.seed} · thinking limit ${steered.cap} · ${steered.source}`);
+  const info = $derived(!steered ? "" :
+    `Calibrated strength: ${steered.strength}× unit-KL (breakdown at ${steered.c_break ?? "?"}×) · steered through thinking & reply · seed ${steered.seed}`);
   const steeredParts = $derived(steered ? splitReply(steered.text ?? "") : null);
   const baseParts = $derived(steered?.base ? splitReply(steered.base.text ?? "") : null);
   const steeredCapped = $derived((steered?.issues ?? []).includes("forced answer"));
@@ -28,8 +28,8 @@
   });
   const steeredTh = $derived(steeredParts?.thinking ? highlightHtml(marked.parse(steeredParts.thinking), hl) : null);
   const steeredAnsRaw = $derived(steeredParts?.answer?.trim() ?? "");
-  const steeredCutOff = $derived(Boolean(steeredAnsRaw && !/[.!?\"'”’*)\]]$/.test(steeredAnsRaw)));
-  const steeredAn = $derived(highlightHtml(marked.parse(steeredAnsRaw || "(no final answer — see thinking above)"), hl));
+  const steeredCutOff = $derived(Boolean(steeredAnsRaw && !/[.!?。！？\"'”’*)\]]$/.test(steeredAnsRaw)));
+  const steeredAn = $derived(highlightHtml(marked.parse(steeredAnsRaw || "(no final answer, see thinking above)"), hl));
   const baseTh = $derived(baseParts?.thinking ? highlightHtml(marked.parse(baseParts.thinking), hl) : null);
   const baseAn = $derived(highlightHtml(marked.parse(baseParts?.answer || "(no final answer)"), hl));
   const totalPosHits = $derived((steeredTh?.pos ?? 0) + (steeredAn?.pos ?? 0));
@@ -53,8 +53,8 @@
     </select>
     <strong>{demos.questions[demos.qkeys.indexOf(qkey)]}</strong>
     <span class="ctrl-right">
-      <button class="layout-btn" class:hl-active={highlightOn} onclick={() => (highlightOn = !highlightOn)} title={isJpp ? "Subtly underline top-25 write & 0-lag L63 readout words (teal = +, coral dotted = −) in thinking & reply" : "Subtly underline top-25 write & L56 readout words (teal = +, coral dotted = −) in thinking & reply"}>
-        {#if highlightOn}Underlines: <span class="hl-k-pos">{totalPosHits}+</span> <span class="hl-k-neg">{totalNegHits}−</span>{:else}Underlines: off{/if}
+      <button class="layout-btn" class:hl-active={highlightOn} onclick={() => (highlightOn = !highlightOn)} title="Underline words linked to this direction (teal = positive, red dotted = negative) in thinking and reply">
+        {#if highlightOn}Highlights: <span class="hl-k-pos">{totalPosHits}+</span> <span class="hl-k-neg">{totalNegHits}−</span>{:else}Highlights: off{/if}
       </button>
       <button class="layout-btn" onclick={() => (sideBySide = !sideBySide)}>
         {sideBySide ? "Single column" : "Side-by-side"}
@@ -72,7 +72,7 @@
             </header>
             {#if parts?.thinking}
               <details class="think-box">
-                <summary>Thinking{capped ? " (hit 768-tok cap)" : ""} ({parts.thinking.split(/\s+/).length} words{#if highlightOn && (thH.pos + thH.neg) > 0}{" · "}{thH.pos}+ {thH.neg}− readout hits{/if})</summary>
+                <summary>Thinking ({parts.thinking.split(/\s+/).length} words{capped ? " · reached cap" : ""}{#if highlightOn && (thH.pos + thH.neg) > 0}{" · "}{thH.pos}+ {thH.neg}− highlighted{/if})</summary>
                 <div class="thinking-inline">{@html thH.html}</div>
               </details>
             {/if}
@@ -89,7 +89,7 @@
         </header>
         {#if steeredParts?.thinking}
           <details class="think-box">
-            <summary>Thinking{steeredCapped ? " (hit 768-tok cap)" : ""} ({steeredParts.thinking.split(/\s+/).length} words{#if highlightOn && (steeredTh.pos + steeredTh.neg) > 0}{" · "}{steeredTh.pos}+ {steeredTh.neg}− readout hits{/if})</summary>
+            <summary>Thinking ({steeredParts.thinking.split(/\s+/).length} words{steeredCapped ? " · reached cap" : ""}{#if highlightOn && (steeredTh.pos + steeredTh.neg) > 0}{" · "}{steeredTh.pos}+ {steeredTh.neg}− highlighted{/if})</summary>
             <div class="thinking-inline">{@html steeredTh.html}</div>
           </details>
         {/if}
@@ -104,7 +104,7 @@
       </article>
       {#if steered.base}
         <details class="baseline-box">
-          <summary>Compare with Unsteered baseline ({baseParts?.thinking ? `${baseParts.thinking.split(/\s+/).length} thinking words` : "no thinking"}{#if highlightOn && (basePosHits + baseNegHits) > 0}{" · "}{basePosHits}+ {baseNegHits}− readout hits{/if})</summary>
+          <summary>Compare with default reply ({baseParts?.thinking ? `${baseParts.thinking.split(/\s+/).length} thinking words` : "no thinking"}{#if highlightOn && (basePosHits + baseNegHits) > 0}{" · "}{basePosHits}+ {baseNegHits}− highlighted{/if})</summary>
           <div class="baseline-inner">
             {#if baseParts?.thinking}
               <details class="think-box">

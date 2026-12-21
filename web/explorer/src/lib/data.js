@@ -66,14 +66,8 @@ export function demoAt(demos, pin, q) {
 }
 
 export const doseLabel = (row) => {
-  if (row.c_break == null) return `Steered in thinking · ${row.strength}× unit-KL`;
-  const expected = 0.67 * row.c_break;
-  const note = row.strength > expected + 0.015
-    ? `min-dose floor · breakdown ${row.c_break}×`
-    : row.strength < expected - 0.015
-      ? `retried 0.72× · breakdown ${row.c_break}×`
-      : `0.67× breakdown ${row.c_break}×`;
-  return `Steered in thinking & reply · ${row.strength}× unit-KL (${note})`;
+  if (row.c_break == null) return `Strength: ${row.strength}× (calibrated)`;
+  return `Strength: ${Number(row.strength).toFixed(2)}× (calibrated)`;
 };
 export const prettyPin = (name) => {
   if (!name) return name;
@@ -83,6 +77,9 @@ export const prettyPin = (name) => {
     .replace(/^Self e\+(\d+)([+-])$/, (_, n, s) => `Mode ${n} (${s === "-" ? "−" : "+"})`)
     .replace(/^Self e-(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Opposing mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^Self e-(\d+)([+-])$/, (_, n, s) => `Opposing mode ${n} (${s === "-" ? "−" : "+"})`)
+    .replace(/^Dark\+(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Dark mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Dark-(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Dark anti-mode ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Osc(\d+)([AB])\s*\((.*)\)$/, (_, n, ab, t) => `Oscillatory ${n}${ab} · ${cleanTags(t)}`)
     .replace(/^named\s+(.+?)([+-])$/, (_, w, s) => `Concept: ${w} (${s === "-" ? "−" : "+"})`)
     .replace(/^(peak|basin|trench)\s+(.+?)([+-])$/i, (_, k, w, s) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()}: ${w} (${s === "-" ? "−" : "+"})`);
 };
@@ -100,11 +97,16 @@ export const prettyQ = (qk) => Q_LABELS[qk] ?? qk;
 export function shortCoord(lens, point) {
   if (!lens || point == null) return "";
   const d = point >> 1, s = point & 1 ? "-" : "+";
-  const ns = lens.meta.n_special, layer = lens.meta.layer ?? 24;
+  const ns = lens.meta.n_special, layer = lens.meta.layer ?? 24, nv = lens.meta.n_vocab ?? 248320;
+  if (d >= ns + nv) return `L${layer}:frontier:${s}${d - ns - nv}`;
   if (d >= ns) return `L${layer}:tok:${s}${d - ns}`;
   if (d < 30) return `L${layer}:sym+${d + 1}${s}`;
   if (d < 40) return `L${layer}:sym-${d - 29}${s}`;
-  return `L${layer}:rand${d - 39}${s}`;
+  if (d < 45) return `L${layer}:rand${d - 39}${s}`;
+  if (d < 57) return `L${layer}:dark+${d - 44}${s}`;
+  if (d < 65) return `L${layer}:dark-${d - 56}${s}`;
+  const oi = d - 65;
+  return `L${layer}:osc${(oi >> 1) + 1}${oi & 1 ? "B" : "A"}${s}`;
 }
 
 export function fullCoord(lens, point) {
@@ -136,13 +138,17 @@ export function parseHash(lens, rawHash) {
     const [k, v] = p.split("=");
     if (k === "q" && v) qkey = decodeURIComponent(v);
   }
-  const ns = lens.meta.n_special;
+  const ns = lens.meta.n_special, nv = lens.meta.n_vocab ?? 248320;
   let d = null, signBit = 0;
   let m = coordPart.match(/^(?:L\d+:)?tok:([+-])(\d+)$/);
   if (m) { signBit = m[1] === "-" ? 1 : 0; d = ns + parseInt(m[2], 10); }
+  else if ((m = coordPart.match(/^(?:L\d+:)?frontier:([+-])(\d+)$/))) { signBit = m[1] === "-" ? 1 : 0; d = ns + nv + parseInt(m[2], 10); }
   else if ((m = coordPart.match(/^(?:L\d+:)?(?:sym|eig)\+(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = parseInt(m[1], 10) - 1; }
   else if ((m = coordPart.match(/^(?:L\d+:)?(?:sym|eig)-(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = 30 + parseInt(m[1], 10) - 1; }
   else if ((m = coordPart.match(/^(?:L\d+:)?rand(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = 40 + parseInt(m[1], 10) - 1; }
+  else if ((m = coordPart.match(/^(?:L\d+:)?dark\+(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = 45 + parseInt(m[1], 10) - 1; }
+  else if ((m = coordPart.match(/^(?:L\d+:)?dark-(\d+)([+-])$/))) { signBit = m[2] === "-" ? 1 : 0; d = 57 + parseInt(m[1], 10) - 1; }
+  else if ((m = coordPart.match(/^(?:L\d+:)?osc(\d+)([AB])([+-])$/))) { signBit = m[3] === "-" ? 1 : 0; d = 65 + 2 * (parseInt(m[1], 10) - 1) + (m[2] === "B" ? 1 : 0); }
   if (d == null || d < 0 || d >= lens.meta.n_directions) return null;
   return { point: 2 * d + signBit, qkey };
 }
