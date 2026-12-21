@@ -60,7 +60,7 @@
       </button>
     </span>
   </div>
-  <div class="q-bubble"><span class="q-tag">Prompt</span><p>{demos.questions[demos.qkeys.indexOf(qkey)]}</p></div>
+  <div class="q-bubble"><span class="q-tag">Prompt</span><p>{steered?.prompt ?? demos.questions[demos.qkeys.indexOf(qkey)]}</p></div>
   {#if steered}
     {#if sideBySide}
       <div class="cols">

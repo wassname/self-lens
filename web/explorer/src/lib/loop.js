@@ -18,9 +18,12 @@ export function hasLoop(raw) {
   return false;
 }
 
-// Thinking before the last </think>, answer after it (as the approved reader splits replies).
+// Thinking before the first </think>, answer after it (Qwen3 thinking prompts always open <think> once).
 export function splitReply(text) {
-  const parts = text.split("</think>");
-  const answer = parts.length > 1 ? parts.pop().trim() : "";
-  return { thinking: parts.join("</think>").replaceAll("<think>", "").trim(), answer, multiple: parts.length > 1 };
+  const i = text.indexOf("</think>");
+  if (i < 0) return { thinking: text.replaceAll("<think>", "").trim(), answer: "", multiple: false };
+  const thinking = text.slice(0, i).replaceAll("<think>", "").trim();
+  const rest = text.slice(i + "</think>".length);
+  const answer = rest.replaceAll("</think>", "").replaceAll("<think>", "").trim();
+  return { thinking, answer, multiple: rest.includes("</think>") };
 }
