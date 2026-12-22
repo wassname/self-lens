@@ -1,7 +1,7 @@
 <!-- Readouts, gain and the PyTorch snippet for one signed map point (any token, not only pins). PI/GPT-6.3 Astra -->
 <script>
   import { readouts, gain, splitVariant, prettyPin, shortCoord, fullCoord, copyText } from "./data.js";
-  let { lens, variant, ready, point, pins, pin = null, shareHash = "", onpin, footerOnly = false } = $props();
+  let { lens, variant, ready, point, pins, pin = null, shareHash = "", onpin, footerOnly = false, preview = false } = $props();
   let copied = $state(false);
   let copiedCoord = $state(false);
   let copiedLink = $state(false);
@@ -124,9 +124,10 @@ handle.remove()`);
 </script>
 
 {#if !footerOnly}
-<aside class="readout" class:expanded={showAll25}>
+<aside class="readout" class:expanded={showAll25} class:preview={preview}>
   <div class="head-line">
     <b class="mode-name">{name}</b>
+    {#if preview}<span class="preview-tag">Hover · click to open</span>{/if}
     <span class="head-meta">
       {#if isJpp}
         <span class="gain-pill" title={`Map elevation: next-token Jacobian norm ${(gNow.gain / 1000).toFixed(2)} (map range ${gridRange ? `${(gridRange[0]/1000).toFixed(2)}..${(gridRange[1]/1000).toFixed(2)}` : ""})`}>Elev <b>{(gNow.gain / 1000).toFixed(2)}</b></span>
@@ -178,6 +179,8 @@ handle.remove()`);
 <style>
   .head-line { display: flex; align-items: center; gap: 5px 8px; flex-wrap: wrap; min-width: 0; }
   .mode-name { font-size: 1.04em; color: #102634; }
+  .preview-tag { font-size: 11px; font-weight: 600; color: #0f5c6e; background: #d8eef1; border-radius: 99px; padding: 0 7px; white-space: nowrap; }
+  .readout.preview { background: #e8f4f6; border-color: #7ab0bc; border-style: dashed; }
   .head-meta { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
   .coord-chip { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1px solid #bfd0d3; border-radius: 4px; padding: 1px 6px; font-size: 11px; color: #192f40; cursor: pointer; white-space: nowrap; }
   .coord-chip:hover { background: #e8f3f2; border-color: #8ab4bc; }

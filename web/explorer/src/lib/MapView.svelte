@@ -7,7 +7,7 @@
   import { splitReply } from "./loop.js";
   import { legendGradient, landGradient } from "./colors.js";
 
-  let { lens, variant, selected, pins, tooltip, q, onpick, onpin } = $props();
+  let { lens, variant, selected, pins, tooltip, q, onpick, onpin, onhover } = $props();
   let el, canvas, width = $state(1), height = $state(1);
   // App keys the map by lens. Coordinates and the index are immutable for this mount.
   const { points, meta } = untrack(() => lens);
@@ -244,11 +244,15 @@
     return result;
   }
   const hoverHit = $derived(cursor ? hit(cursor, { click: false }) : null);
-  const hovered = $derived(hoverHit ?? (selected != null ? { point: selected, pin: pins.find((p) => p.point === selected)?.name } : null));
   const gridRange = $derived(meta.grid_range?.[variant] ?? null);
   const allPositive = $derived(gridRange ? gridRange[0] >= 0 : false);
   const isHovering = $derived(Boolean(hoverHit));
-  const hoverPin = $derived(hovered && (hovered.pin ?? pins.find((p) => p.point === hovered.point)?.name));
+  $effect(() => {
+    const h = hoverHit;
+    if (!onhover) return;
+    if (!h) { onhover(null); return; }
+    onhover({ point: h.point, pin: h.pin ?? pins.find((p) => p.point === h.point)?.name ?? null });
+  });
 
   const navigation = zoomBehavior().scaleExtent([0.5, 64]).clickDistance(4).duration(0)
     .on("zoom", (e) => { transform = e.transform; });
@@ -322,19 +326,8 @@
   </div>
   <div class="zoomnote">{error || `Zoom: ${["overview", "medium", "fine", "local"][labelLevel]} · ${transform.k < 4 ? "snaps to demos" : "all words"}`}</div>
 </div>
-<div class="tip-slim" class:idle={!isHovering}>
-  {#if isHovering && hovered}
-    <strong>Snap preview ·&nbsp;</strong>{@html tooltip(hovered.point, hoverPin)}
-  {:else if isNarrow}
-    <span>Tap any dot to inspect · zoom in for all words</span>
-  {:else}
-    <span>Hover or tap near any dot to snap to a demo · zoom in or search to inspect single words</span>
-  {/if}
-</div>
 
 <style>
-  .tip-slim { height: 28px; line-height: 28px; padding: 0 1.2em; min-width: 0; max-width: 100%; font-size: 13px; color: #2b4454; border-bottom: 1px solid #dae3e4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fafcfc; }
-  .tip-slim.idle { color: #637a8a; }
   .surface, canvas, svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .surface { touch-action: none; user-select: none; cursor: crosshair; }
   .surface:active { cursor: grabbing; }
@@ -350,7 +343,6 @@
   .marker { position: absolute; z-index: 2; pointer-events: none; }
   .marker::before { content: ""; position: absolute; inset: -10px; border: 3px solid #142530; border-radius: 50%; box-shadow: 0 0 0 2px white, inset 0 0 0 2px white; }
   @media (max-width: 690px) {
-    .tip-slim { height: 21px; line-height: 21px; padding: 0 0.6em; font-size: 11px; }
     .zoom { left: 7px; top: 6px; }
     .zoom button { font-size: 15px; padding: 2px 7px; min-width: 28px; }
     .zoom button:last-child { font-size: 12px; }

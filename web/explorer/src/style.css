@@ -23,7 +23,7 @@ select, input[type="search"] { font: inherit; color: inherit; padding: 0.32em; b
 .sub-controls { display: inline-flex; align-items: center; gap: 0.6em; flex-shrink: 0; }
 .layer-pick { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 12px; color: #52697a; }
 .layer-pick select { font-size: 12px; padding: 1px 5px; border-color: #cbd8db; color: #2b4454; background: #fafdfd; }
-.upper { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; height: auto; }
+.upper { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; height: auto; }
 .map { position: relative; width: 100%; height: clamp(255px, 32svh, 295px); min-height: 0; overflow: hidden; border-bottom: 1px solid #c4d6d8; background: #e8f0f4; }
 .legend { position: absolute; right: 8px; bottom: 5px; z-index: 2; font-size: 11.5px; background: rgba(255,255,255,0.94); padding: 18px 8px 4px; border-radius: 4px; pointer-events: none; border: 1px solid #c5d4d7; }
 .legend i { display: inline-block; width: 124px; height: 10px; margin: 0 5px; vertical-align: middle; position: relative; border: 1px solid rgba(20, 37, 48, 0.34); border-radius: 2px; box-sizing: border-box; }
@@ -34,11 +34,15 @@ select, input[type="search"] { font: inherit; color: inherit; padding: 0.32em; b
 .zoomnote { position: absolute; left: 8px; bottom: 5px; z-index: 2; font-size: 11.5px; background: #fffd; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
 .tip { height: 68px; overflow: auto; white-space: nowrap; font-size: 13px; line-height: 18px; padding: 7px 1.35em; color: #354c60; border-bottom: 1px solid #dae3e4; }
 
-.readout { font-size: 0.82em; line-height: 1.35; margin: 0.34em 1em 0.26em; padding: 0.4em 0.78em; background: #eff6f5; border-radius: 6px; overflow-wrap: anywhere; }
+.readout { font-size: 0.82em; line-height: 1.35; margin: 0.42em 1em 0.28em; padding: 0.4em 0.78em; background: #eff6f5; border: 1px solid transparent; border-radius: 6px; overflow-wrap: anywhere; transition: background-color 80ms ease, border-color 80ms ease; }
 .lensrow { display: grid; grid-template-columns: 6.2em minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 0.14em 0.55em; align-items: baseline; margin-top: 0.16em; }
 .lensrow strong { font-size: 0.92em; color: #2b4454; white-space: nowrap; }
 .lensrow .pos { color: #0e5744; }
 .lensrow .neg { color: #465875; }
+@media (min-width: 901px) {
+  .readout:not(.expanded) .lensrow .pos,
+  .readout:not(.expanded) .lensrow .neg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 .link { margin-right: 0.9em; text-align: left; }
 .copy { float: right; border: 1px solid #bfd0d3; border-radius: 4px; padding: 1px 8px; }
 pre { white-space: pre-wrap; font-size: 12px; background: #f6f9f9; padding: 8px; border-radius: 5px; }

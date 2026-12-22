@@ -92,33 +92,34 @@
       </button>
     </span>
   </div>
-  <div class="q-bubble">
-    <span class="q-tag">Prompt</span>
-    {#if promptSplit && !showFullPrompt}
-      <p class="q-pre">{promptSplit.head}</p>
-      <button class="q-expand" onclick={() => (showFullPrompt = true)}>… show middle of conversation (+{promptSplit.hidden} lines) …</button>
-      <p class="q-pre">{promptSplit.tail}</p>
-    {:else}
-      <p class="q-pre">{promptText}</p>
-      {#if promptSplit}<button class="q-expand" onclick={() => (showFullPrompt = false)}>Collapse middle</button>{/if}
-    {/if}
-  </div>
   {#if steered}
     {#if sideBySide}
+      <div class="chat-user-row sbs-user">
+        <div class="chat-user-bubble">
+          {#if promptSplit && !showFullPrompt}
+            <p class="q-pre">{promptSplit.head}</p>
+            <button class="q-expand" onclick={() => (showFullPrompt = true)}>… show middle of conversation (+{promptSplit.hidden} lines) …</button>
+            <p class="q-pre">{promptSplit.tail}</p>
+          {:else}
+            <p class="q-pre">{promptText}</p>
+            {#if promptSplit}<button class="q-expand" onclick={() => (showFullPrompt = false)}>Collapse middle</button>{/if}
+          {/if}
+        </div>
+      </div>
       <div class="reply-url-bar sbs-url">
         <a class="live-url" href={shareHash} title={`Open ${liveUrl}`}>{LIVE_BASE}<wbr />{hashParts[0]}<wbr />{hashParts[1]}</a>
         <button class="mini-btn" onclick={copyShare}>{copiedLink ? "Copied!" : "Copy"}</button>
       </div>
       <div class="cols">
         {#each [["Unsteered baseline", steered.base, baseParts, baseCapped, baseTh, baseAn], [prettyPin(pin), steered, steeredParts, steeredCapped, steeredTh, steeredAn]] as [title, row, parts, capped, thH, anH]}
-          <article>
+          <article class="sbs-card">
             <header>
               <strong>{title}</strong>
               {#if row === steered}<span title={info}>{modelName} · {lensShort} · {shortDose}{row.jev != null ? ` · Jev ${row.jev.toFixed(2)}/4` : ""}</span>{/if}
             </header>
             {#if parts?.thinking}
               <details class="think-box">
-                <summary>Thinking ({parts.thinking.split(/\s+/).length} words{capped ? " · reached cap" : ""}{#if highlightOn && (thH.pos + thH.neg) > 0}{" · "}{hlSummary(thH.pos, thH.neg)}{/if})</summary>
+                <summary>Thought for {parts.thinking.split(/\s+/).length} words{capped ? " · hit cap" : ""}{#if highlightOn && (thH.pos + thH.neg) > 0}{" · "}{hlSummary(thH.pos, thH.neg)}{/if}</summary>
                 <div class="thinking-inline">{@html thH.html}</div>
               </details>
             {/if}
@@ -127,34 +128,54 @@
         {/each}
       </div>
     {:else}
-      <article class="single-reply">
-        <header class="reply-eyebrow">
-          <span class="eyebrow-grp"><strong>{modelName}</strong> <span class="badge">{lensShort}</span></span>
-          <span class="eyebrow-grp"><span class="eyebrow-mode">{shortPin}</span>{#if pinGloss} <span class="eyebrow-gloss">· {pinGloss}</span>{/if} <span class="eyebrow-dose" title={info}>· dose {shortDose}{steered.jev != null ? ` · Jev ${steered.jev.toFixed(2)}/4` : ""}</span></span>
-        </header>
-        <div class="reply-url-bar">
-          <a class="live-url" href={shareHash} title={`Open ${liveUrl}`}>{LIVE_BASE}<wbr />{hashParts[0]}<wbr />{hashParts[1]}</a>
-          <button class="mini-btn" onclick={copyShare}>{copiedLink ? "Copied!" : "Copy"}</button>
+      <div class="chat-thread">
+        <div class="chat-user-row">
+          <div class="chat-user-bubble">
+            {#if promptSplit && !showFullPrompt}
+              <p class="q-pre">{promptSplit.head}</p>
+              <button class="q-expand" onclick={() => (showFullPrompt = true)}>… show middle of conversation (+{promptSplit.hidden} lines) …</button>
+              <p class="q-pre">{promptSplit.tail}</p>
+            {:else}
+              <p class="q-pre">{promptText}</p>
+              {#if promptSplit}<button class="q-expand" onclick={() => (showFullPrompt = false)}>Collapse middle</button>{/if}
+            {/if}
+          </div>
         </div>
-        {#if steeredParts?.thinking}
-          <details class="think-box">
-            <summary>Thinking ({steeredParts.thinking.split(/\s+/).length} words{steeredCapped ? " · reached cap" : ""}{#if highlightOn && (steeredTh.pos + steeredTh.neg) > 0}{" · "}{hlSummary(steeredTh.pos, steeredTh.neg)}{/if})</summary>
-            <div class="thinking-inline">{@html steeredTh.html}</div>
-          </details>
-        {/if}
-        <div class="answer">{@html steeredAn.html}{#if steeredCutOff}<span class="cutoff-note"> … [model stopped mid-sentence under steering]</span>{/if}</div>
-      </article>
-      {#if steered.base}
-        <details class="baseline-box">
-          <summary>Compare with default reply ({baseParts?.thinking ? `${baseParts.thinking.split(/\s+/).length} thinking words` : "no thinking"}{#if highlightOn && (basePosHits + baseNegHits) > 0}{" · "}{hlSummary(basePosHits, baseNegHits)}{/if})</summary>
-          <div class="baseline-inner">
-            {#if baseParts?.thinking}
+        <article class="single-reply chat-asst-row">
+          <div class="chat-avatar" aria-hidden="true">Q</div>
+          <div class="chat-asst-body">
+            <header class="reply-eyebrow">
+              <span class="eyebrow-grp"><strong>{modelName}</strong> <span class="badge">{lensShort}</span></span>
+              <span class="eyebrow-grp"><span class="eyebrow-mode">{shortPin}</span>{#if pinGloss} <span class="eyebrow-gloss">· {pinGloss}</span>{/if} <span class="eyebrow-dose" title={info}>· dose {shortDose}{steered.jev != null ? ` · Jev ${steered.jev.toFixed(2)}/4` : ""}</span></span>
+            </header>
+            <div class="reply-url-bar">
+              <a class="live-url" href={shareHash} title={`Open ${liveUrl}`}>{LIVE_BASE}<wbr />{hashParts[0]}<wbr />{hashParts[1]}</a>
+              <button class="mini-btn" onclick={copyShare}>{copiedLink ? "Copied!" : "Copy"}</button>
+            </div>
+            {#if steeredParts?.thinking}
               <details class="think-box">
-                <summary>Unsteered thinking{baseCapped ? " (capped)" : ""} ({baseParts.thinking.split(/\s+/).length} words{#if highlightOn && (baseTh.pos + baseTh.neg) > 0}{" · "}{baseTh.pos}+ {baseTh.neg}− hits{/if})</summary>
-                <div class="thinking-inline">{@html baseTh.html}</div>
+                <summary>Thought for {steeredParts.thinking.split(/\s+/).length} words{steeredCapped ? " · hit cap" : ""}{#if highlightOn && (steeredTh.pos + steeredTh.neg) > 0}{" · "}{hlSummary(steeredTh.pos, steeredTh.neg)}{/if}</summary>
+                <div class="thinking-inline">{@html steeredTh.html}</div>
               </details>
             {/if}
-            <div class="answer">{@html baseAn.html}</div>
+            <div class="answer">{@html steeredAn.html}{#if steeredCutOff}<span class="cutoff-note"> … [model stopped mid-sentence under steering]</span>{/if}</div>
+          </div>
+        </article>
+      </div>
+      {#if steered.base}
+        <details class="baseline-box">
+          <summary>Compare with default unsteered reply ({baseParts?.thinking ? `${baseParts.thinking.split(/\s+/).length} thinking words` : "no thinking"}{#if highlightOn && (basePosHits + baseNegHits) > 0}{" · "}{hlSummary(basePosHits, baseNegHits)}{/if})</summary>
+          <div class="baseline-inner chat-asst-row">
+            <div class="chat-avatar base-avatar" aria-hidden="true">Q</div>
+            <div class="chat-asst-body">
+              {#if baseParts?.thinking}
+                <details class="think-box">
+                  <summary>Thought for {baseParts.thinking.split(/\s+/).length} words{baseCapped ? " · hit cap" : ""}{#if highlightOn && (baseTh.pos + baseTh.neg) > 0}{" · "}{hlSummary(baseTh.pos, baseTh.neg)}{/if}</summary>
+                  <div class="thinking-inline">{@html baseTh.html}</div>
+                </details>
+              {/if}
+              <div class="answer">{@html baseAn.html}</div>
+            </div>
           </div>
         </details>
       {/if}
@@ -164,12 +185,19 @@
 
 <style>
   .ctrl-right { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .q-bubble { margin: 0.25em 0 0.55em; padding: 0.6em 0.9em; background: #f2f6f8; border: 1px solid #d5e2e6; border-left: 3px solid #2b6b7d; border-radius: 6px; }
-  .q-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2b6b7d; margin-bottom: 2px; }
-  .q-bubble p { margin: 0; font-size: 0.95em; line-height: 1.45; color: #192f40; max-width: 82ch; }
+  .chat-thread { margin: 0.2em 0 0.45em; padding: 0.65em 0.85em 0.7em; border: 1px solid #d9e4e7; border-radius: 12px; background: #fff; display: flex; flex-direction: column; gap: 0.6em; }
+  .chat-user-row { display: flex; justify-content: flex-end; }
+  .sbs-user { margin: 0.2em 0 0.45em; }
+  .chat-user-bubble { max-width: min(86%, 68ch); padding: 0.52em 0.88em; background: #ebf2f5; color: #142836; border-radius: 16px 16px 4px 16px; border: 1px solid #d7e4e8; }
+  .chat-user-bubble p { margin: 0; font-size: 0.93em; line-height: 1.44; }
   .q-pre { white-space: pre-wrap; }
-  .q-expand { margin: 4px 0; padding: 2px 8px; font-size: 12px; color: #2b6b7d; background: #e6eff2; border: 1px dashed #9cb7c0; border-radius: 4px; cursor: pointer; }
-  .q-expand:hover { background: #d9e7ec; }
+  .q-expand { margin: 4px 0; padding: 2px 8px; font-size: 12px; color: #2b6b7d; background: #dfecf0; border: 1px dashed #9cb7c0; border-radius: 6px; cursor: pointer; }
+  .q-expand:hover { background: #d2e4ea; }
+  .chat-asst-row { display: flex; align-items: flex-start; gap: 0.65em; min-width: 0; }
+  .chat-avatar { width: 26px; height: 26px; border-radius: 50%; background: #0f4c5c; color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; letter-spacing: -0.02em; }
+  .base-avatar { background: #6c8291; }
+  .chat-asst-body { flex: 1 1 0; min-width: 0; }
+  .sbs-card { padding: 0.55em 0.8em; border: 1px solid #dce6e8; border-radius: 10px; background: #fff; }
   .layout-btn { font-size: 12px; padding: 2px 8px; border: 1px solid #bfd0d3; border-radius: 4px; background: white; white-space: nowrap; cursor: pointer; }
   .layout-btn:hover { background: #eff6f5; }
   .layout-btn.hl-active { border-color: #8ab8b3; color: #0f524c; background: #f3faf9; }
@@ -177,35 +205,36 @@
   .hl-k-neg { text-decoration: underline dotted; text-decoration-color: rgba(153, 27, 27, 0.65); text-decoration-thickness: 1.5px; color: #8c2222; font-weight: 600; }
   :global(mark.hl-pos) { background: rgba(15, 118, 110, 0.08); color: inherit; text-decoration: underline; text-decoration-color: rgba(15, 118, 110, 0.62); text-decoration-thickness: 1.5px; text-underline-offset: 2px; border-radius: 2px; padding: 0 1px; }
   :global(mark.hl-neg) { background: rgba(153, 27, 27, 0.06); color: inherit; text-decoration: underline dotted; text-decoration-color: rgba(153, 27, 27, 0.55); text-decoration-thickness: 1.5px; text-underline-offset: 2px; border-radius: 2px; padding: 0 1px; }
-  .single-reply { padding: 0.55em 0.9em 0.6em; border: 1px solid #dce6e8; border-radius: 7px; background: #fff; }
-  .reply-eyebrow { display: flex; align-items: baseline; gap: 0.15em 0.55em; flex-wrap: wrap; font-size: 0.85em; color: #364b5c; line-height: 1.35; }
-  .eyebrow-grp { display: inline-flex; align-items: baseline; gap: 0.32em; flex-wrap: wrap; }
+  .reply-eyebrow { display: flex; align-items: baseline; gap: 0.12em 0.5em; flex-wrap: wrap; font-size: 0.85em; color: #364b5c; line-height: 1.35; }
+  .eyebrow-grp { display: inline-flex; align-items: baseline; gap: 0.3em; flex-wrap: wrap; }
   .reply-eyebrow strong { color: #102634; font-weight: 700; }
   .eyebrow-mode { font-weight: 600; color: #192f40; }
   .eyebrow-gloss { color: #465875; font-weight: 500; }
   .eyebrow-dose { color: #465875; cursor: help; white-space: nowrap; }
-  .badge { background: #eaf3f4; color: #0f4c5c; border: 1px solid #c7dce0; border-radius: 4px; padding: 0 5px; font-weight: 600; font-size: 0.94em; }
-  .reply-url-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; margin: 0.28em 0 0.4em; padding: 3px 0 5px; border-bottom: 1px solid #e7eff0; }
+  .badge { background: #eaf3f4; color: #0f4c5c; border: 1px solid #c7dce0; border-radius: 4px; padding: 0 5px; font-weight: 600; font-size: 0.92em; }
+  .reply-url-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; margin: 0.16em 0 0.36em; }
   .sbs-url { margin-top: 0.1em; margin-bottom: 0.45em; }
-  .live-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 500; color: #0f4c5c; text-decoration: none; overflow-wrap: anywhere; min-width: 0; flex: 1 1 auto; line-height: 1.35; }
+  .live-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 500; color: #1d5d6e; text-decoration: none; overflow-wrap: anywhere; min-width: 0; flex: 1 1 auto; line-height: 1.3; }
   .live-url:hover { text-decoration: underline; }
-  .mini-btn { font-size: 11px; padding: 2px 8px; border: 1px solid #bfd0d3; border-radius: 4px; background: #fafdfd; flex-shrink: 0; white-space: nowrap; }
+  .mini-btn { font-size: 11px; padding: 1.5px 8px; border: 1px solid #bfd0d3; border-radius: 4px; background: #fafdfd; flex-shrink: 0; white-space: nowrap; }
   .mini-btn:hover { background: #e8f3f2; }
-  .think-box { margin: 0.25em 0 0.45em; background: #f5f8f9; border: 1px solid #d5e2e4; border-radius: 5px; padding: 0.28em 0.65em; font-size: 0.88em; }
+  .think-box { margin: 0.18em 0 0.42em; background: #f6f9fa; border: 1px solid #dce6e8; border-left: 3px solid #7aaab5; border-radius: 6px; padding: 0.24em 0.65em; font-size: 0.87em; }
   .think-box summary { cursor: pointer; color: #176071; font-weight: 500; user-select: none; }
-  .thinking-inline { white-space: normal; margin-top: 0.45em; padding: 0.45em 0.5em 1.25em 0; border-top: 1px solid #e0eaea; color: #364b5c; max-height: 215px; overflow-y: scroll; scrollbar-gutter: stable; box-shadow: inset 0 -10px 10px -10px rgba(25, 47, 64, 0.16); }
+  .thinking-inline { white-space: normal; margin-top: 0.42em; padding: 0.42em 0.5em 1.2em 0; border-top: 1px solid #e0eaea; color: #364b5c; max-height: 215px; overflow-y: scroll; scrollbar-gutter: stable; box-shadow: inset 0 -10px 10px -10px rgba(25, 47, 64, 0.16); }
   .thinking-inline :global(p) { margin: 0.28em 0; }
   .thinking-inline :global(ul), .thinking-inline :global(ol) { margin: 0.2em 0 0.35em 1.2em; padding: 0; }
   .cutoff-note { font-size: 0.85em; color: #8c4a22; font-style: italic; }
-  .baseline-box { margin: 0.45em 0 0.7em; background: #f8fafb; border: 1px solid #d9e3e6; border-radius: 6px; padding: 0.4em 0.8em; }
-  .baseline-box > summary { cursor: pointer; color: #465875; font-size: 0.9em; font-weight: 500; user-select: none; }
+  .baseline-box { margin: 0.4em 0 0.65em; background: #f8fafb; border: 1px solid #d9e3e6; border-radius: 8px; padding: 0.38em 0.8em; }
+  .baseline-box > summary { cursor: pointer; color: #465875; font-size: 0.88em; font-weight: 500; user-select: none; }
   .baseline-inner { margin-top: 0.5em; padding-top: 0.45em; border-top: 1px solid #e2eaec; }
   @media (max-width: 690px) {
     .sbs-btn { display: none; }
-    .q-bubble { margin: 0.18em 0 0.36em; padding: 0.42em 0.68em; }
-    .q-bubble p { font-size: 0.92em; line-height: 1.4; }
-    .single-reply { padding: 0.46em 0.7em 0.52em; }
-    .reply-eyebrow { font-size: 0.78em; gap: 0.25em; }
-    .live-url { font-size: 9.8px; line-height: 1.35; }
+    .chat-thread { padding: 0.5em 0.62em 0.56em; gap: 0.48em; border-radius: 10px; }
+    .chat-user-bubble { max-width: 92%; padding: 0.44em 0.72em; border-radius: 14px 14px 4px 14px; }
+    .chat-user-bubble p { font-size: 0.91em; line-height: 1.4; }
+    .chat-asst-row { gap: 0.48em; }
+    .chat-avatar { width: 22px; height: 22px; font-size: 11.5px; }
+    .reply-eyebrow { font-size: 0.78em; gap: 0.18em 0.35em; }
+    .live-url { font-size: 9.8px; line-height: 1.3; }
   }
 </style>

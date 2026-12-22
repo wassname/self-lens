@@ -11,7 +11,10 @@
 
   let manifest = $state(null), lensId = $state(""), lens = $state.raw(null), ready = $state(false), error = $state("");
   let variant = $state("full"), keepJunk = $state(true), query = $state(""), family = $state("all"), mobileFilters = $state(false);
-  let point = $state(null), pin = $state(null), q = $state(0);
+  let point = $state(null), pin = $state(null), q = $state(0), hovered = $state(null);
+  const readoutPoint = $derived(hovered ? hovered.point : point);
+  const readoutPin = $derived(hovered ? hovered.pin : pin);
+  const isHoverPreview = $derived(Boolean(hovered && hovered.point !== point));
 
   const allPins = $derived(lens?.demos?.pins ?? []);
   const pinFamily = (name) => {
@@ -97,7 +100,7 @@
     if (!manifest || !lensId) return;
     const entry = manifest.datasets.find((d) => d.id === lensId);
     const controller = new AbortController(), { signal } = controller;
-    lens = null; point = null; pin = null; ready = false; error = ""; q = 0; variant = "full"; family = "all";
+    lens = null; point = null; pin = null; hovered = null; ready = false; error = ""; q = 0; variant = "full"; family = "all";
     loadLens(entry.path, signal).then(async (x) => {
       if (signal.aborted) return;
       lens = x;
@@ -259,14 +262,14 @@
 {#if error}<p class="error">{error}</p>
 {:else if !lens}<p class="loading">Loading the lens map…</p>
 {:else}
-  {#key lens}<MapView {lens} {variant} selected={point} pins={visiblePins} {tooltip} {q} onpick={pickPoint} onpin={pickPin} />{/key}
+  {#key lens}<MapView {lens} {variant} selected={point} pins={visiblePins} {tooltip} {q} onpick={pickPoint} onpin={pickPin} onhover={(h) => (hovered = h)} />{/key}
 {/if}
 </div>
 
 {#if lens}
-  {#if point != null}
+  {#if readoutPoint != null}
     <div id="readout">
-      <Readout {lens} {variant} {ready} {point} {pins} {pin} {shareHash} onpin={pickPin} />
+      <Readout {lens} {variant} {ready} point={readoutPoint} {pins} pin={readoutPin} preview={isHoverPreview} {shareHash} onpin={pickPin} />
     </div>
   {/if}
   {#if pin}<Reader {lens} demos={lens.demos} {pin} {point} {shareHash} bind:q />
