@@ -6,6 +6,8 @@ authors:
   - family-names: Clark
     given-names: Michael J.
     alias: wassname
+    affiliation: "AI Safety ANZ"
+    orcid: "https://orcid.org/0009-0008-9023-8720"
 repository-code: "https://github.com/wassname/self-lens"
 url: "https://wassname.github.io/self-lens/"
 license: MIT

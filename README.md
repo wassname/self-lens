@@ -75,3 +75,17 @@ The scripts run in order from `scripts/self_lens/01_prompts.py` through `scripts
 ## License and citation
 
 This repository uses the [MIT License](LICENSE). Citation metadata is in [CITATION.cff](CITATION.cff).
+
+<details>
+<summary>How to cite</summary>
+
+```bibtex
+@software{clark2026selflens,
+  author = {Clark, Michael J.},
+  title  = {Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models},
+  year   = {2026},
+  url    = {https://github.com/wassname/self-lens}
+}
+```
+
+</details>
