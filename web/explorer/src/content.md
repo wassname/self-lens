@@ -21,3 +21,7 @@ Every point on this map is an internal steering vector inside **Qwen3.6-27B** (a
 Each direction gets its own calibrated strength: we measure the strength where the model starts repeating itself on a thinking prompt, step back by one third, and apply that strength through both the thinking trace and the reply (using the same random seed as the default reply below).
 
 Click **Reproduce in PyTorch** at the bottom of any direction to copy a standalone script using that point's unique coordinate (`hf:...`), or inspect the full source at [github.com/wassname/self-lens](https://github.com/wassname/self-lens).
+
+### How to cite
+
+Michael J. Clark (2026), *Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models*. See [CITATION.cff](https://github.com/wassname/self-lens/blob/main/CITATION.cff) or use the **Copy BibTeX** button at the bottom of the page.

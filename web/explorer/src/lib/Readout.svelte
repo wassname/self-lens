@@ -5,7 +5,18 @@
   let copied = $state(false);
   let copiedCoord = $state(false);
   let copiedLink = $state(false);
+  let copiedBib = $state(false);
   let showAll25 = $state(false);
+  const BIBTEX = `@software{clark2026selflens,
+  author  = {Clark, Michael J.},
+  title   = {Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models},
+  year    = {2026},
+  url     = {https://github.com/wassname/self-lens},
+  note    = {Interactive explorer: https://wassname.github.io/self-lens/}
+}`;
+  function copyBib() {
+    copyText(BIBTEX).then((ok) => { if (ok) { copiedBib = true; setTimeout(() => (copiedBib = false), 1400); } });
+  }
 
   const d = $derived(point >> 1), sign = $derived(point & 1 ? -1 : 1);
   const signStr = $derived(sign > 0 ? "+" : "-");
@@ -157,6 +168,10 @@ handle.remove()`);
   <details id="pytorch-code"><summary class="py-toggle">Reproduce in PyTorch <code>{coord}</code> <span class="py-hw">(~55 GB VRAM · A100/H100/RTX 6000)</span></summary>
     <button class="copy" onclick={copy}>{copied ? "Copied!" : "Copy code"}</button><pre class="py-code"><code>{@html highlighted}</code></pre>
   </details>
+  <div class="cite-row">
+    <span><strong>How to cite:</strong> Clark (2026), <em>Self-Lens</em> · <a href="https://github.com/wassname/self-lens/blob/main/CITATION.cff" target="_blank" rel="noopener">CITATION.cff</a></span>
+    <button class="cite-btn" onclick={copyBib}>{copiedBib ? "Copied BibTeX!" : "Copy BibTeX"}</button>
+  </div>
 </aside>
 {/if}
 
@@ -191,4 +206,9 @@ handle.remove()`);
   .py-code :global(.py-k) { color: #ff8e72; font-weight: 600; }
   .py-code :global(.py-n) { color: #f6c177; }
   .py-code :global(.py-f) { color: #7dcfff; }
+  .cite-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 0.5em; padding-top: 0.45em; border-top: 1px solid #dde7e9; font-size: 12px; color: #3d5667; }
+  .cite-row a { color: #0f5c6e; text-decoration: none; font-weight: 500; }
+  .cite-row a:hover { text-decoration: underline; }
+  .cite-btn { font-size: 11px; padding: 2px 8px; border: 1px solid #bfd0d3; border-radius: 4px; background: #fff; color: #0f4c5c; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .cite-btn:hover { background: #e8f3f2; }
 </style>
