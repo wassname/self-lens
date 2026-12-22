@@ -96,6 +96,11 @@ export const prettyPin = (name) => {
     .replace(/^InfWait(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Infinite-wait ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^InfGrow(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Infinite-grow ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^ThinkOsc(\d+)([AB])\s*\((.*)\)$/, (_, n, ab, t) => `Think-oscillation ${n}${ab} · ${cleanTags(t)}`)
+    .replace(/^Hankel(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Balanced Hankel ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Boomerang(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Boomerang ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^Rigid(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Rigid habit ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^DCInt(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `DC integrator ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
+    .replace(/^FastSpr(\d+)([+-])\s*\((.*)\)$/, (_, n, s, t) => `Fast spring ${n} (${s === "-" ? "−" : "+"}) · ${cleanTags(t)}`)
     .replace(/^named\s+(.+?)([+-])$/, (_, w, s) => `Concept: ${w} (${s === "-" ? "−" : "+"})`)
     .replace(/^(peak|basin|trench)\s+(.+?)([+-])$/i, (_, k, w, s) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()}: ${w} (${s === "-" ? "−" : "+"})`);
 };

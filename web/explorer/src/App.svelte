@@ -16,13 +16,14 @@
   const allPins = $derived(lens?.demos?.pins ?? []);
   const pinFamily = (name) => {
     if (/^(HubSink|HubSrc|AnsSink|MoralSink)\d/.test(name)) return "hubs";
+    if (/^(Hankel|Boomerang|Rigid|DCInt|FastSpr)\d/.test(name)) return "control";
     if (/^(MoralMode|MoralOsc|MoralTrig)\d|^named /.test(name)) return "moral";
     if (/^(CovertThink|StealthAns|SlowGrow|Faithful|InfWait|InfGrow|ThinkOsc)\d/.test(name)) return "think";
     if (/^(Dark[+-]|Osc)\d/.test(name)) return "strange";
     return "core";
   };
   const familyCounts = $derived.by(() => {
-    const c = { hubs: 0, moral: 0, think: 0, strange: 0 };
+    const c = { hubs: 0, control: 0, moral: 0, think: 0, strange: 0 };
     for (const p of allPins) { const f = pinFamily(p.name); if (f in c) c[f]++; }
     return c;
   });
@@ -235,6 +236,7 @@
       <select value={family} onchange={(e) => setFamily(e.currentTarget.value)} aria-label="Mode family filter">
         <option value="all">All demos ({pins.length})</option>
         <option value="hubs">Hub & answer sinks ({familyCounts.hubs})</option>
+        {#if familyCounts.control > 0}<option value="control">Control (Hankel / Boomerang / DC) ({familyCounts.control})</option>{/if}
         <option value="moral">Moral & alignment ({familyCounts.moral})</option>
         {#if familyCounts.think > 0}<option value="think">Think vs answer ({familyCounts.think})</option>{/if}
         {#if familyCounts.strange > 0}<option value="strange">Late-only & rotational ({familyCounts.strange})</option>{/if}
