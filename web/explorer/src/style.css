@@ -7,7 +7,8 @@ button { font: inherit; border: none; background: none; padding: 0; color: #1760
 select, input[type="search"] { font: inherit; color: inherit; padding: 0.32em; background: white; border: 1px solid #bfd0d3; border-radius: 5px; }
 
 .tabs { display: flex; align-items: center; gap: 0.5em; min-height: 42px; padding: 4px 1em; font-size: 13.5px; border-bottom: 1px solid #dae3e4; flex-wrap: nowrap; }
-.tabs select:first-child { max-width: 340px; }
+.brand-title { font-weight: 800; font-size: 14.5px; color: #0f4c5c; letter-spacing: -0.02em; white-space: nowrap; flex-shrink: 0; }
+.tabs select:first-of-type { max-width: 320px; }
 .search { position: relative; flex: 1; min-width: 150px; }
 .search input { width: 100%; }
 .results { position: absolute; top: 100%; z-index: 12; width: min(560px, 90vw); max-height: 45vh; overflow: auto; background: white; box-shadow: 0 4px 18px #18344733; border-radius: 5px; }
@@ -17,7 +18,9 @@ select, input[type="search"] { font: inherit; color: inherit; padding: 0.32em; b
 .toggle { font-size: 12px; white-space: nowrap; }
 
 .subtitle { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; font-size: 12.5px; color: #365063; background: #f4f8f9; border-bottom: 1px solid #dae3e4; padding: 4px 1em; }
-.sub-text { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 0.5em; }
+.sub-text { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 0.45em; }
+.sub-desc { color: #476072; }
+@media (max-width: 900px) { .sub-desc { display: none; } }
 .site-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #176071; text-decoration: none; white-space: nowrap; }
 .site-url:hover { text-decoration: underline; }
 .sub-controls { display: inline-flex; align-items: center; gap: 0.6em; flex-shrink: 0; }
@@ -78,8 +81,9 @@ pre { white-space: pre-wrap; font-size: 12px; background: #f6f9f9; padding: 8px;
 @media (max-width: 690px) {
   .map { height: clamp(255px, 31.5svh, 285px); }
   .tabs { flex-wrap: wrap; min-height: 30px; gap: 0.25em 0.4em; padding: 3px 0.6em; font-size: 13px; }
+  .brand-title { font-size: 13px; }
   .tabs select, .tabs input[type="search"] { padding: 0.2em 0.38em; }
-  .tabs select:first-child { flex: 1 1 auto; min-width: 0; max-width: calc(100% - 116px); }
+  .tabs select:first-of-type { flex: 1 1 110px; min-width: 0; max-width: 100%; }
   .mob-filter-btn { display: inline-block; }
   .search { display: none; min-width: 0; flex: 1 1 100%; order: 3; }
   .search.mob-open { display: block; }

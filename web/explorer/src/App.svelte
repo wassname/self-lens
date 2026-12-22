@@ -203,6 +203,7 @@
 <div class="shell">
 <div class="upper">
 <nav class="tabs">
+  <span class="brand-title">Lens Explorer</span>
   {#if manifest?.lenses?.length}
     <select value={activeGroup?.id ?? ""} onchange={(e) => pickLensGroup(e.currentTarget.value)} aria-label="Lens">
       {#each manifest.lenses as g}<option value={g.id}>{g.label}</option>{/each}
@@ -226,9 +227,9 @@
 <div class="subtitle">
   <span class="sub-text">
   {#if lens.meta.coord_prefix?.includes("jpp-lenses") || lens.meta.coord_prefix?.startsWith("jpp:")}
-    <b>Qwen3.6-27B J++ Lens</b>
+    <b>J++ Lens (Qwen3.6-27B)</b><span class="sub-desc"> · next-token Jacobian baseline</span>
   {:else}
-    <b>Qwen3.6-27B steering map</b>
+    <b>Self-Lens (Qwen3.6-27B)</b><span class="sub-desc"> · finding self-stabilising modes with long-horizon Jacobian lenses</span>
   {/if}
   <a class="site-url" href={shareHash || "#"} title="Live explorer link">wassname.github.io/self-lens</a>
   </span>

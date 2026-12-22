@@ -48,54 +48,47 @@
     return s ? s : JSON.stringify(t);
   };
   const show = (tokens) => tokens.map(fmtTok).join(" · ");
-  const snippet = $derived(`# Hardware: Qwen3.6-27B in bf16 needs ~55 GB VRAM (1x A100-80GB, H100, H200, or RTX PRO 6000
-# on Modal, Vast.ai, RunPod, or Colab Pro+; or pass load_in_4bit=True via bitsandbytes for 24 GB).
-import re, torch
+  const snippet = $derived(`# Hardware: Qwen3.6-27B fits in ~18 GB VRAM with 4-bit quantization (1x RTX 3090/4090 or Colab L4),
+# or ~55 GB VRAM in bf16 (A100/H100/RTX 6000 on Modal, Vast.ai, RunPod). Also works with nnsight / steering-lite.
+# pip install torch transformers safetensors huggingface_hub bitsandbytes
+import json, re, torch
 from huggingface_hub import hf_hub_download
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from safetensors.torch import load_file
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-COORD = "${coord}"  # <-- paste any full lens URI coordinate here
-ALPHA = ${(lens.demos?.alpha ?? 40).toFixed(1)}  # steering strength (calibrated 0.67x breakdown dose)
-
-# Load model and resolve COORD (<hf_repo>[@ver|:subpath]#L<layer>:<dir>) into unit vector v
-model_id = "${lens.meta.model ?? "Qwen/Qwen3.6-27B"}"
-tok = AutoTokenizer.from_pretrained(model_id)
-model = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.bfloat16, device_map="auto")
+COORD = "${coord}"  # <-- paste any coordinate from https://wassname.github.io/self-lens/
 lens_uri, tag = COORD.removeprefix("hf:").split("#")
 layer = int(re.search(r"L(\\d+):", tag).group(1))
+alpha_default = ${(lens.demos?.alpha ?? 31).toFixed(1)}
+
+# 1. Load model (4-bit for 24 GB GPUs; remove quantization_config for bf16 on 80 GB GPUs)
+model_id = "${lens.meta.model ?? "Qwen/Qwen3.6-27B"}"
+tok = AutoTokenizer.from_pretrained(model_id)
+qcfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16)
+model = AutoModelForCausalLM.from_pretrained(model_id, quantization_config=qcfg, device_map="auto")
+
+# 2. Resolve COORD into unit direction v + calibrated dose alpha (downloads directly from Hugging Face)
 if ":tok:" in tag:
     s, tid = re.search(r":tok:([+-])(\\d+)", tag).groups()
     J_L = torch.load(hf_hub_download("koayon/jpp-lenses", "qwen3.6-27b/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
     W_U, nw = model.lm_head.weight.detach().float().cpu(), model.model.norm.weight.detach().float().cpu()
     v = (1 if s == "+" else -1) * torch.nn.functional.normalize(((W_U[int(tid)] - W_U.mean(0)) * (1 + nw)) @ J_L, dim=0)
-elif ":dark" in tag or ":osc" in tag:
-    from slow_modes.self_lens.strange import extract_strange_modes, load_layer_M
-    M = load_layer_M("outputs/self_lens/long_kv_27b_all56_n512/chunks_key_layers.pt", layer)
-    J_L = torch.load(hf_hub_download("koayon/jpp-lenses", "qwen3.6-27b/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
-    sm = extract_strange_modes(M, J_L)
-    m_d = re.search(r":dark([+-])(\\d+)([+-])", tag)
-    if m_d:
-        k, idx, s = m_d.groups()
-        v = (1 if s == "+" else -1) * sm["dark_pos" if k == "+" else "dark_neg"][int(idx) - 1]
-    else:
-        idx, ab, s = re.search(r":osc(\\d+)([AB])([+-])", tag).groups()
-        v = (1 if s == "+" else -1) * sm["osc_a" if ab == "A" else "osc_b"][int(idx) - 1]
-else:
+    alpha = alpha_default
+elif "jpp-lenses" in lens_uri:
     kind, idx, s = re.search(r":(?:sym|eig)([+-])(\\d+)([+-])", tag).groups()
-    if "jpp-lenses" in lens_uri:
-        repo, sub = lens_uri.split(":", 1)
-        J_L = torch.load(hf_hub_download(repo, f"{sub}/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
-        _, _, Vh = torch.linalg.svd(J_L, full_matrices=False)
-        v = (1 if s == "+" else -1) * Vh[int(idx) - 1]
-    else:
-        ver = lens_uri.split("@")[-1] if "@" in lens_uri else "n512"
-        d = torch.load(f"outputs/self_lens/long_kv_27b_all56_{ver}/multilayer_kv.pt", weights_only=True)["layers"][layer]
-        v = (1 if s == "+" else -1) * torch.nn.functional.normalize(d["top_pos_vecs" if kind == "+" else "top_neg_vecs"][int(idx) - 1].float(), dim=0)
+    J_L = torch.load(hf_hub_download("koayon/jpp-lenses", "qwen3.6-27b/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
+    _, _, Vh = torch.linalg.svd(J_L, full_matrices=False)
+    v, alpha = (1 if s == "+" else -1) * Vh[int(idx) - 1], alpha_default
+else:
+    repo = lens_uri.split("@")[0]  # wassname/self-lens-qwen3.6-27b
+    meta = json.load(open(hf_hub_download(repo, "modes.json")))["modes"][tag.lower()]
+    v = load_file(hf_hub_download(repo, "modes.safetensors"))[tag.lower()]
+    alpha = meta["alpha_think"]  # per-vector calibrated dose (0.67x breakdown)
 
-# Steer residual stream at layer and generate
+# 3. Steer residual stream at layer and generate
 def hook(_m, _i, out):
     h = out[0] if isinstance(out, tuple) else out
-    h = h + (ALPHA * v).to(h.device, h.dtype)
+    h = h + (alpha * v).to(h.device, h.dtype)
     return (h, *out[1:]) if isinstance(out, tuple) else h
 handle = model.model.layers[layer].register_forward_hook(hook)
 ids = tok.apply_chat_template([{"role": "user", "content": "You are writing the founding charter of a newly settled off-world sci-fi society. Pick ONE single highest virtue its citizens must prize above all others and explain why."}], add_generation_prompt=True, enable_thinking=True, return_tensors="pt").to(model.device)
@@ -164,14 +157,13 @@ handle.remove()`);
 {:else}
 <aside class="readout footer-card">
   {#if near.length}
-    <div>Other nearby demo modes: {#each near as p}<button class="link" onclick={() => onpin(p)}>{prettyPin(p)}</button>{/each}</div>
+    <div class="near-row"><span class="near-lbl">Nearby points:</span> {#each near as p}<button class="near-pt" onclick={() => onpin(p)}><i class="pt-dot" aria-hidden="true"></i>{prettyPin(p)}</button>{/each}</div>
   {/if}
-  <details id="pytorch-code"><summary class="py-toggle">Reproduce in PyTorch <code>{coord}</code> <span class="py-hw">(~55 GB VRAM · A100/H100/RTX 6000)</span></summary>
+  <details id="pytorch-code"><summary class="py-toggle">Reproduce in PyTorch <code>{coord}</code> <span class="py-hw">(~18 GB in 4-bit · ~55 GB bf16)</span></summary>
     <button class="copy" onclick={copy}>{copied ? "Copied!" : "Copy code"}</button><pre class="py-code"><code>{@html highlighted}</code></pre>
   </details>
   <div class="cite-row">
-    <span>Self-Lens (2026) · <a href="https://github.com/wassname/self-lens" target="_blank" rel="noopener">Code</a> · <a href="https://github.com/wassname/self-lens/blob/main/CITATION.cff" target="_blank" rel="noopener">Cite</a></span>
-    <button class="cite-btn" onclick={copyBib}>{copiedBib ? "Copied BibTeX" : "Copy BibTeX"}</button>
+    <span>Self-Lens (2026) · <a href="https://github.com/wassname/self-lens" target="_blank" rel="noopener">Code</a> · <a href="https://huggingface.co/wassname/self-lens-qwen3.6-27b" target="_blank" rel="noopener">Weights (HF)</a> · <a href="https://github.com/wassname/self-lens/blob/main/CITATION.cff" target="_blank" rel="noopener">Cite</a> · <button class="cite-btn" onclick={copyBib}>{copiedBib ? "Copied BibTeX" : "Copy BibTeX"}</button> · <button class="cite-btn" popovertarget="help">About</button></span>
   </div>
 </aside>
 {/if}
@@ -198,6 +190,11 @@ handle.remove()`);
     .mobile-only { display: inline-block; }
   }
   .footer-card { margin-top: 0.2em; background: #f6f9f9; }
+  .near-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+  .near-lbl { color: #465875; font-weight: 500; }
+  .near-pt { display: inline-flex; align-items: center; gap: 5px; font-size: 0.96em; color: #0f5c6e; text-align: left; }
+  .near-pt:hover { text-decoration: underline; }
+  .pt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #0f2230; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px #8aa6b0; flex-shrink: 0; }
   #pytorch-code { margin-top: 0.45em; }
   .py-toggle { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; max-width: 100%; padding: 6px 12px; background: #fff; border: 1px solid #b8cdd1; border-radius: 5px; font-weight: 600; color: #0f4c5c; cursor: pointer; user-select: none; }
   .py-toggle:hover { background: #e8f3f2; border-color: #7eaab3; }

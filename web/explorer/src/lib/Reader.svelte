@@ -66,8 +66,14 @@
     const i = shareHash.indexOf("&");
     return i > 0 ? [shareHash.slice(0, i), shareHash.slice(i)] : [shareHash, ""];
   });
-  function copyShare() {
+  async function copyShare() {
     const url = `${window.location.origin}${window.location.pathname}${shareHash}`;
+    if (typeof navigator !== "undefined" && navigator.share && window.matchMedia?.("(max-width: 690px)").matches) {
+      try {
+        await navigator.share({ title: `${modelName} · ${shortPin}`, url });
+        return;
+      } catch {}
+    }
     copyText(url).then((ok) => { if (ok) { copiedLink = true; setTimeout(() => (copiedLink = false), 1400); } });
   }
   function openPytorch() {
@@ -108,7 +114,7 @@
       </div>
       <div class="reply-url-bar sbs-url">
         <a class="live-url" href={shareHash} title={`Open ${liveUrl}`}>{LIVE_BASE}<wbr />{hashParts[0]}<wbr />{hashParts[1]}</a>
-        <button class="mini-btn" onclick={copyShare}>{copiedLink ? "Copied!" : "Copy"}</button>
+        <button class="mini-btn" onclick={copyShare}>{copiedLink ? "Copied!" : "Share"}</button>
       </div>
       <div class="cols">
         {#each [["Unsteered baseline", steered.base, baseParts, baseCapped, baseTh, baseAn], [prettyPin(pin), steered, steeredParts, steeredCapped, steeredTh, steeredAn]] as [title, row, parts, capped, thH, anH]}
@@ -150,7 +156,7 @@
             </header>
             <div class="reply-url-bar">
               <a class="live-url" href={shareHash} title={`Open ${liveUrl}`}>{LIVE_BASE}<wbr />{hashParts[0]}<wbr />{hashParts[1]}</a>
-              <button class="mini-btn" onclick={copyShare}>{copiedLink ? "Copied!" : "Copy"}</button>
+              <button class="mini-btn" onclick={copyShare}>{copiedLink ? "Copied!" : "Share"}</button>
             </div>
             {#if steeredParts?.thinking}
               <details class="think-box">
