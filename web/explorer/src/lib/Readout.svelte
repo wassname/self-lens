@@ -170,8 +170,8 @@ handle.remove()`);
     <button class="copy" onclick={copy}>{copied ? "Copied!" : "Copy code"}</button><pre class="py-code"><code>{@html highlighted}</code></pre>
   </details>
   <div class="cite-row">
-    <span><strong>How to cite:</strong> Clark (2026), <em>Self-Lens</em> · <a href="https://github.com/wassname/self-lens/blob/main/CITATION.cff" target="_blank" rel="noopener">CITATION.cff</a></span>
-    <button class="cite-btn" onclick={copyBib}>{copiedBib ? "Copied BibTeX!" : "Copy BibTeX"}</button>
+    <span>Self-Lens (2026) · <a href="https://github.com/wassname/self-lens" target="_blank" rel="noopener">Code</a> · <a href="https://github.com/wassname/self-lens/blob/main/CITATION.cff" target="_blank" rel="noopener">Cite</a></span>
+    <button class="cite-btn" onclick={copyBib}>{copiedBib ? "Copied BibTeX" : "Copy BibTeX"}</button>
   </div>
 </aside>
 {/if}
@@ -209,9 +209,9 @@ handle.remove()`);
   .py-code :global(.py-k) { color: #ff8e72; font-weight: 600; }
   .py-code :global(.py-n) { color: #f6c177; }
   .py-code :global(.py-f) { color: #7dcfff; }
-  .cite-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 0.5em; padding-top: 0.45em; border-top: 1px solid #dde7e9; font-size: 12px; color: #3d5667; }
-  .cite-row a { color: #0f5c6e; text-decoration: none; font-weight: 500; }
+  .cite-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 0.5em; padding-top: 0.42em; border-top: 1px solid #e2eaec; font-size: 11.5px; color: #5c7484; }
+  .cite-row a { color: #356070; text-decoration: none; }
   .cite-row a:hover { text-decoration: underline; }
-  .cite-btn { font-size: 11px; padding: 2px 8px; border: 1px solid #bfd0d3; border-radius: 4px; background: #fff; color: #0f4c5c; font-weight: 600; cursor: pointer; white-space: nowrap; }
-  .cite-btn:hover { background: #e8f3f2; }
+  .cite-btn { font-size: 11.5px; padding: 0; border: none; background: none; color: #356070; cursor: pointer; white-space: nowrap; }
+  .cite-btn:hover { text-decoration: underline; }
 </style>
