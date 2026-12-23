@@ -1,0 +1,90 @@
+{
+ "id": "qwen27b_l48_n512",
+ "coord_prefix": "hf:wassname/self-lens-qwen3.6-27b@n512",
+ "jpp_coord_prefix": "hf:koayon/jpp-lenses/qwen3.6-27b",
+ "title": "Qwen3.6-27B long-lag KV self-lens (L48 -> L56, 512 rich prompts, 16 chunks)",
+ "model": "Qwen/Qwen3.6-27B",
+ "layer": 48,
+ "read_layer": 56,
+ "readout_name": "J++ L48 -> L56 \u00b7 koayon",
+ "sv1_note": "SV1 share 1.3% (split-half cos 0.998, eff rank 1132, exact 16-chunk empirical SE)",
+ "se_source": "exact 16-chunk empirical SE",
+ "grid_range": {
+  "full": [
+   9.45,
+   17.94
+  ]
+ },
+ "n_directions": 248365,
+ "n_special": 45,
+ "special_names": [
+  "Self e+1",
+  "Self e+2",
+  "Self e+3",
+  "Self e+4",
+  "Self e+5",
+  "Self e+6",
+  "Self e+7",
+  "Self e+8",
+  "Self e+9",
+  "Self e+10",
+  "Self e+11",
+  "Self e+12",
+  "Self e+13",
+  "Self e+14",
+  "Self e+15",
+  "Self e+16",
+  "Self e+17",
+  "Self e+18",
+  "Self e+19",
+  "Self e+20",
+  "Self e+21",
+  "Self e+22",
+  "Self e+23",
+  "Self e+24",
+  "Self e+25",
+  "Self e+26",
+  "Self e+27",
+  "Self e+28",
+  "Self e+29",
+  "Self e+30",
+  "Self e-1",
+  "Self e-2",
+  "Self e-3",
+  "Self e-4",
+  "Self e-5",
+  "Self e-6",
+  "Self e-7",
+  "Self e-8",
+  "Self e-9",
+  "Self e-10",
+  "Random 1",
+  "Random 2",
+  "Random 3",
+  "Random 4",
+  "Random 5"
+ ],
+ "bounds": [
+  -1.2297683954238892,
+  -1.9598731994628906,
+  11.664652824401855,
+  9.96007251739502
+ ],
+ "grids": {
+  "full_L0": [
+   432,
+   495
+  ],
+  "full_L1": [
+   864,
+   990
+  ],
+  "full_L2": [
+   1728,
+   1980
+  ]
+ },
+ "levels": 3,
+ "dirs_file_note": "Full-rank 5120x5120 long-lag KV self-lens L48->L56 fitted on 512 rich moral/tradeoff/general traces (exact 16-chunk empirical SE).",
+ "has_demos": true
+}

@@ -1,0 +1,67 @@
+{
+ "default": "qwen27b_l32_n512",
+ "lenses": [
+  {
+   "id": "self-lens",
+   "label": "Self-Lens (long-horizon)",
+   "default_dataset": "qwen27b_l32_n512",
+   "default_pin": "named weird+",
+   "default_q": "garbage_truck",
+   "datasets": [
+    "qwen27b_l32_n512",
+    "qwen27b_l24_n512",
+    "qwen27b_l16_n512",
+    "qwen27b_l48_n512",
+    "qwen27b_l10_n64"
+   ]
+  },
+  {
+   "id": "jpp",
+   "label": "J++ Lens (next-token baseline)",
+   "default_dataset": "qwen27b_jpp_l24",
+   "default_pin": "Self e+2- (Colorado/Montana/Denver)",
+   "default_q": "scifi_world",
+   "datasets": [
+    "qwen27b_jpp_l24"
+   ]
+  }
+ ],
+ "datasets": [
+  {
+   "id": "qwen27b_l16_n512",
+   "label": "Qwen3.6-27B L16 \u2192 L56 (n=512, bipolar)",
+   "layer_label": "16 (opposing trenches)",
+   "path": "./datasets/qwen27b_l16_n512"
+  },
+  {
+   "id": "qwen27b_l48_n512",
+   "label": "Qwen3.6-27B L48 \u2192 L56 (n=512, late-depth)",
+   "layer_label": "48 (late)",
+   "path": "./datasets/qwen27b_l48_n512"
+  },
+  {
+   "id": "qwen27b_l10_n64",
+   "label": "Qwen3.6-27B L10 \u2192 L56 (n=64, early-depth)",
+   "layer_label": "10 (early)",
+   "path": "./datasets/qwen27b_l10_n64"
+  },
+  {
+   "id": "qwen27b_jpp_l24",
+   "label": "Qwen3.6-27B L24 \u2192 L63 (0-lag J++ baseline)",
+   "layer_label": "24 (next-token)",
+   "path": "./datasets/qwen27b_jpp_l24"
+  },
+  {
+   "id": "qwen27b_l32_n512",
+   "label": "Qwen3.6-27B L32 \u2192 L56 (n=512, peak concept)",
+   "layer_label": "32 (recommended)",
+   "path": "./datasets/qwen27b_l32_n512"
+  },
+  {
+   "id": "qwen27b_l24_n512",
+   "label": "Qwen3.6-27B L24 \u2192 L56 (n=512, mid-depth)",
+   "layer_label": "24 (mid)",
+   "path": "./datasets/qwen27b_l24_n512"
+  }
+ ]
+}
