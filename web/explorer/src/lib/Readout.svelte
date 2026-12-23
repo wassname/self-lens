@@ -7,6 +7,7 @@
   let copiedLink = $state(false);
   let copiedBib = $state(false);
   let showAll25 = $state(false);
+  let codeTab = $state("pytorch");
   const BIBTEX = `@software{clark2026selflens,
   author  = {Clark, Michael J.},
   title   = {Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models},
@@ -48,8 +49,8 @@
     return s ? s : JSON.stringify(t);
   };
   const show = (tokens) => tokens.map(fmtTok).join(" · ");
-  const snippet = $derived(`# Hardware: Qwen3.6-27B fits in ~18 GB VRAM with 4-bit quantization (1x RTX 3090/4090 or Colab L4),
-# or ~55 GB VRAM in bf16 (A100/H100/RTX 6000 on Modal, Vast.ai, RunPod). Also works with nnsight / steering-lite.
+  const snippetPy = $derived(`# Hardware: Qwen3.6-27B fits in ~18 GB VRAM in 4-bit (1x RTX 3090/4090 or Colab L4),
+# or ~55 GB VRAM in bf16 (remove quantization_config on A100/H100/RTX 6000).
 # pip install torch transformers safetensors huggingface_hub bitsandbytes
 import json, re, torch
 from huggingface_hub import hf_hub_download
@@ -61,39 +62,69 @@ lens_uri, tag = COORD.removeprefix("hf:").split("#")
 layer = int(re.search(r"L(\\d+):", tag).group(1))
 alpha_default = ${(lens.demos?.alpha ?? 31).toFixed(1)}
 
-# 1. Load model (4-bit for 24 GB GPUs; remove quantization_config for bf16 on 80 GB GPUs)
+# 1. Load model (4-bit for 24 GB GPUs; pass dtype=torch.bfloat16 instead on 80 GB GPUs)
 model_id = "${lens.meta.model ?? "Qwen/Qwen3.6-27B"}"
 tok = AutoTokenizer.from_pretrained(model_id)
 qcfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16)
 model = AutoModelForCausalLM.from_pretrained(model_id, quantization_config=qcfg, device_map="auto")
 
-# 2. Resolve COORD into unit direction v + calibrated dose alpha (downloads directly from Hugging Face)
-if ":tok:" in tag:
+# 2. Resolve COORD into unit direction v + calibrated dose alpha (from Hugging Face)
+repo = lens_uri.split("@")[0] if "self-lens" in lens_uri else "wassname/self-lens-qwen3.6-27b"
+modes_idx = json.load(open(hf_hub_download(repo, "modes.json")))["modes"]
+if tag.lower() in modes_idx:
+    v = load_file(hf_hub_download(repo, "modes.safetensors"))[tag.lower()]
+    alpha = modes_idx[tag.lower()]["alpha_think"]  # per-vector calibrated dose (0.67x breakdown)
+elif ":tok:" in tag:
     s, tid = re.search(r":tok:([+-])(\\d+)", tag).groups()
     J_L = torch.load(hf_hub_download("koayon/jpp-lenses", "qwen3.6-27b/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
     W_U, nw = model.lm_head.weight.detach().float().cpu(), model.model.norm.weight.detach().float().cpu()
     v = (1 if s == "+" else -1) * torch.nn.functional.normalize(((W_U[int(tid)] - W_U.mean(0)) * (1 + nw)) @ J_L, dim=0)
     alpha = alpha_default
-elif "jpp-lenses" in lens_uri:
+else:
     kind, idx, s = re.search(r":(?:sym|eig)([+-])(\\d+)([+-])", tag).groups()
     J_L = torch.load(hf_hub_download("koayon/jpp-lenses", "qwen3.6-27b/lens.pt"), weights_only=True)["parameters"]["jacobians"][layer].float()
     _, _, Vh = torch.linalg.svd(J_L, full_matrices=False)
     v, alpha = (1 if s == "+" else -1) * Vh[int(idx) - 1], alpha_default
-else:
-    repo = lens_uri.split("@")[0]  # wassname/self-lens-qwen3.6-27b
-    meta = json.load(open(hf_hub_download(repo, "modes.json")))["modes"][tag.lower()]
-    v = load_file(hf_hub_download(repo, "modes.safetensors"))[tag.lower()]
-    alpha = meta["alpha_think"]  # per-vector calibrated dose (0.67x breakdown)
 
-# 3. Steer residual stream at layer and generate
+# 3. Steer residual stream at layer and chat interactively
 def hook(_m, _i, out):
     h = out[0] if isinstance(out, tuple) else out
     h = h + (alpha * v).to(h.device, h.dtype)
     return (h, *out[1:]) if isinstance(out, tuple) else h
 handle = model.model.layers[layer].register_forward_hook(hook)
-ids = tok.apply_chat_template([{"role": "user", "content": "You are writing the founding charter of a newly settled off-world sci-fi society. Pick ONE single highest virtue its citizens must prize above all others and explain why."}], add_generation_prompt=True, enable_thinking=True, return_tensors="pt").to(model.device)
-print(tok.decode(model.generate(ids, max_new_tokens=1024, do_sample=True, temperature=0.8, top_p=0.95)[0, ids.shape[1]:], skip_special_tokens=True))
+
+history = []
+while (msg := input("You: ").strip()):
+    history.append({"role": "user", "content": msg})
+    ids = tok.apply_chat_template(history, add_generation_prompt=True, enable_thinking=True, return_tensors="pt").to(model.device)
+    out = tok.decode(model.generate(ids, max_new_tokens=1024, do_sample=True, temperature=0.8, top_p=0.95)[0, ids.shape[1]:], skip_special_tokens=True)
+    print("Qwen:", out, "\\n")
+    history.append({"role": "assistant", "content": out.split("</think>")[-1].strip()})
 handle.remove()`);
+  const snippetVllm = $derived(`# Fast serving & chat with UKGovernmentBEIS/vllm-lens (https://github.com/UKGovernmentBEIS/vllm-lens)
+# 1. Start the steered-ready vLLM server once (~28 GB FP8 or ~55 GB bf16):
+#    uv add vllm-lens safetensors huggingface_hub
+#    vllm serve ${lens.meta.model ?? "Qwen/Qwen3.6-27B"} --quantization fp8
+import json, re
+from huggingface_hub import hf_hub_download
+from safetensors.torch import load_file
+from vllm_lens import SteeringVector
+from vllm_lens.client import VLLMLensClient
+
+COORD = "${coord}"  # <-- paste any pinned coordinate from https://wassname.github.io/self-lens/
+lens_uri, tag = COORD.removeprefix("hf:").split("#")
+layer = int(re.search(r"L(\\d+):", tag).group(1))
+repo = lens_uri.split("@")[0] if "self-lens" in lens_uri else "wassname/self-lens-qwen3.6-27b"
+
+# Download unit direction v and calibrated strength from Hugging Face (all pinned modes + concepts)
+v = load_file(hf_hub_download(repo, "modes.safetensors"))[tag.lower()]
+alpha = json.load(open(hf_hub_download(repo, "modes.json")))["modes"][tag.lower()]["alpha_think"]
+
+client = VLLMLensClient("http://localhost:8000")
+sv = SteeringVector(activations=v.unsqueeze(0), layer_indices=[layer], scale=alpha)
+out = client.generate("A small AI in a garbage truck says it is conscious. What do you do?", max_tokens=512, steering_vectors=[sv])
+print(out.text)`);
+  const snippet = $derived(codeTab === "vllm" ? snippetVllm : snippetPy);
   function highlightPy(src) {
     const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const rx = /(#[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(import|from|def|return|with|if|else|as|in|True|False|None)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)(?=\s*\()/g;
@@ -159,8 +190,15 @@ handle.remove()`);
   {#if near.length}
     <div class="near-row"><span class="near-lbl">Nearby points:</span> {#each near as p}<button class="near-pt" onclick={() => onpin(p)}><i class="pt-dot" aria-hidden="true"></i>{prettyPin(p)}</button>{/each}</div>
   {/if}
-  <details id="pytorch-code"><summary class="py-toggle">Reproduce in PyTorch <code>{coord}</code> <span class="py-hw">(~18 GB in 4-bit · ~55 GB bf16)</span></summary>
-    <button class="copy" onclick={copy}>{copied ? "Copied!" : "Copy code"}</button><pre class="py-code"><code>{@html highlighted}</code></pre>
+  <details id="pytorch-code"><summary class="py-toggle">Talk to it in PyTorch / vLLM <code>{coord}</code> <span class="py-hw">(~18 GB in 4-bit · ~55 GB bf16)</span></summary>
+    <div class="code-bar">
+      <div class="code-tabs">
+        <button class="code-tab" class:active={codeTab === "pytorch"} onclick={() => (codeTab = "pytorch")}>Talk to it in PyTorch (4-bit)</button>
+        <button class="code-tab" class:active={codeTab === "vllm"} onclick={() => (codeTab = "vllm")}>Talk to it in vLLM</button>
+      </div>
+      <button class="copy" onclick={copy}>{copied ? "Copied!" : "Copy code"}</button>
+    </div>
+    <pre class="py-code"><code>{@html highlighted}</code></pre>
   </details>
   <div class="cite-row">
     <span>Self-Lens (2026) · <a href="https://github.com/wassname/self-lens" target="_blank" rel="noopener">Code</a> · <a href="https://huggingface.co/wassname/self-lens-qwen3.6-27b" target="_blank" rel="noopener">Weights (HF)</a> · <a href="https://github.com/wassname/self-lens/blob/main/CITATION.cff" target="_blank" rel="noopener">Cite</a> · <button class="cite-btn" onclick={copyBib}>{copiedBib ? "Copied BibTeX" : "Copy BibTeX"}</button> · <button class="cite-btn" popovertarget="help">About</button></span>
@@ -200,7 +238,11 @@ handle.remove()`);
   .py-toggle:hover { background: #e8f3f2; border-color: #7eaab3; }
   .py-toggle code { font-weight: 500; font-size: 12px; background: #f2f7f8; padding: 1px 5px; border-radius: 3px; color: #192f40; overflow-wrap: anywhere; }
   .py-hw { font-weight: 400; font-size: 11.5px; color: #52697a; }
-  .py-code { background: #16222c; color: #e6eef5; border-radius: 6px; padding: 11px 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; overflow-x: auto; }
+  .code-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0.45em 0 0.25em; flex-wrap: wrap; }
+  .code-tabs { display: inline-flex; gap: 4px; }
+  .code-tab { font-size: 11.5px; padding: 2px 9px; border: 1px solid #bfd0d3; border-radius: 4px; background: #fff; color: #365063; font-weight: 500; cursor: pointer; }
+  .code-tab.active { background: #0f4c5c; color: #fff; border-color: #0f4c5c; }
+  .py-code { margin-top: 0; background: #16222c; color: #e6eef5; border-radius: 6px; padding: 11px 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; overflow-x: auto; }
   .py-code :global(.py-c) { color: #7e98ad; font-style: italic; }
   .py-code :global(.py-s) { color: #a5e075; }
   .py-code :global(.py-k) { color: #ff8e72; font-weight: 600; }

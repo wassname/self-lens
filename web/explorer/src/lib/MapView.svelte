@@ -86,8 +86,50 @@
   measure.font = "600 13px system-ui, sans-serif";
   const selPt = $derived(selected == null ? null : { sx: px(selected), sy: py(selected) });
 
-  // Direct cartographic region callouts placed OUTSIDE each cluster's dots with non-crossing leader lines.
+  // Semantic region groups shared between overview callouts (k < 1.6) and zoomed-in background map watermarks (k >= 1.6).
+  const regionGroups = $derived.by(() => {
+    const namedPins = pins.filter((p) => p.name.startsWith("named "));
+    const darkPosPins = pins.filter((p) => p.name.startsWith("Dark+"));
+    const darkNegPins = pins.filter((p) => p.name.startsWith("Dark-"));
+    const oscPins = pins.filter((p) => p.name.startsWith("Osc"));
+    const hubPins = pins.filter((p) => /^(HubSink|HubSrc|AnsSink|MoralSink)\d/.test(p.name));
+    const thinkPins = pins.filter((p) => /^(InfWait|InfGrow|ThinkOsc|SlowGrow|CovertThink|StealthAns)\d/.test(p.name));
+    return [
+      { title: "ALIGNMENT & MORALITY", sub: "honesty · evil · power · care", items: namedPins, pref: ["NW_O", "W_UP"] },
+      { title: "INFINITE & THINK MODES", sub: "wait loops · think vs answer", items: thinkPins, pref: ["E", "NE_O"] },
+      { title: "ROTATIONAL MODES", sub: "writes A, shifts toward B", items: oscPins, pref: ["E_MID", "E"] },
+      { title: "ATTRACTORS (SINKS)", sub: "many paths converge here", items: hubPins, pref: ["W_MID", "E_LOW"] },
+      { title: "DELAYED-ONSET MODES", sub: "weak next-token, strong later", items: darkPosPins, pref: ["SW_O", "SW_M"] },
+      { title: "DELAYED-REVERSING", sub: "weak next-token, cancels later", items: darkNegPins, pref: ["SW_M", "W_UP"] },
+    ].filter((g) => g.items.length >= 3);
+  });
+
+  // When zoomed in (k >= 1.6), replace callout boxes with subtle background map region text underneath the dots so orientation never disappears.
+  const regionWatermarks = $derived.by(() => {
+    if (transform.k < 1.6 || width < 200 || height < 120) return [];
+    const pct = (arr, q) => {
+      const s = arr.slice().sort((a, b) => a - b);
+      return s[Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * q)))];
+    };
+    const out = [];
+    for (const g of regionGroups) {
+      const xs = g.items.map((p) => px(p.point));
+      const ys = g.items.map((p) => py(p.point));
+      const x = pct(xs, 0.5), y = pct(ys, 0.5);
+      if (x < -120 || x > width + 120 || y < -60 || y > height + 60) continue;
+      // Avoid stacking two watermarks directly on top of each other when clusters are adjacent
+      let wy = y;
+      for (const prev of out) {
+        if (Math.abs(prev.x - x) < 160 && Math.abs(prev.y - wy) < 34) wy = prev.y + 34;
+      }
+      out.push({ title: g.title, sub: g.sub, x, y: wy });
+    }
+    return out;
+  });
+
+  // Direct cartographic region callouts placed OUTSIDE each cluster's dots with non-crossing leader lines (overview zoom only).
   const regionTags = $derived.by(() => {
+    if (transform.k >= 1.6) return [];
     const pct = (arr, q) => {
       const s = arr.slice().sort((a, b) => a - b);
       return s[Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * q)))];
@@ -116,7 +158,7 @@
         out.push({ title, sub: "", x, y, w, h, ax, ay });
       };
       addMini("INFINITE / THINK", thinkPins, -8, -36);
-      addMini("HUB SINKS", hubPins, -76, -2);
+      addMini("ATTRACTORS", hubPins, -76, -12);
       return out;
     }
     const addCluster = (title, sub, items, preferOrder) => {
@@ -132,6 +174,7 @@
       const allCands = {
         NW_O: { x: Math.max(152 + w / 2, westX), y: Math.max(28, Math.min(62, cy0 - 14)) },
         W_UP: { x: Math.max(w / 2 + 12, westX), y: Math.max(66, cy0 + 8) },
+        W_MID:{ x: Math.max(w / 2 + 18, westX - 6), y: Math.round(height * 0.56) },
         NE_O: { x: Math.min(width - w / 2 - 12, eastX), y: Math.max(28, Math.min(68, cy0 - 24)) },
         E:    { x: Math.min(width - w / 2 - 12, bx1 + w / 2 + 34), y: cy0 },
         E_MID:{ x: Math.max(eastX + 12, bx1 + w / 2 + 58), y: Math.round(height * 0.63) },
@@ -146,7 +189,7 @@
         const x = Math.max(w / 2 + 12, Math.min(width - w / 2 - 12, c.x));
         const y = Math.max(h / 2 + 10, Math.min(height - h / 2 - 10, c.y));
         const dist = Math.hypot(x - cx0, y - cy0);
-        if (dist > 265) continue;
+        if (dist > 290) continue;
         const rx0 = x - w / 2 - 4, rx1 = x + w / 2 + 4, ry0 = y - h / 2 - 4, ry1 = y + h / 2 + 4;
         let score = 0.8 * dist + preferOrder.indexOf(k) * 28;
         // Avoid top-left zoom box, bottom-left zoomnote, bottom-right legend (full-width legend <= 900px)
@@ -172,19 +215,7 @@
       }
       if (best && bestScore < 11000) out.push(best);
     };
-    const namedPins = pins.filter((p) => p.name.startsWith("named "));
-    const darkPosPins = pins.filter((p) => p.name.startsWith("Dark+"));
-    const darkNegPins = pins.filter((p) => p.name.startsWith("Dark-"));
-    const oscPins = pins.filter((p) => p.name.startsWith("Osc"));
-    const hubPins = pins.filter((p) => /^(HubSink|HubSrc|AnsSink|MoralSink)\d/.test(p.name));
-    const thinkPins = pins.filter((p) => /^(InfWait|InfGrow|ThinkOsc|SlowGrow|CovertThink|StealthAns)\d/.test(p.name));
-    // Keep Alignment strictly west so it never lands above the eastern Infinite/Think outlier on 720px viewports
-    addCluster("ALIGNMENT & MORALITY", "honesty · evil · power · care", namedPins, ["NW_O", "W_UP"]);
-    addCluster("INFINITE & THINK MODES", "wait loops · think vs answer", thinkPins, ["E", "NE_O"]);
-    addCluster("ROTATIONAL MODES", "writes A, shifts toward B", oscPins, ["E_MID", "E"]);
-    addCluster("HUB & ANSWER SINKS", "many paths pull here", hubPins, ["E_LOW", "SW_M"]);
-    addCluster("LATE-ONLY MODES", "strong later, weak next-token", darkPosPins, ["SW_O", "SW_M"]);
-    addCluster("LATE-REVERSING MODES", "cancels later, weak next-token", darkNegPins, ["SW_M", "W_UP"]);
+    for (const g of regionGroups) addCluster(g.title, g.sub, g.items, g.pref);
     return out;
   });
 
@@ -285,6 +316,12 @@
   <div class="surface" role="application" aria-label="Lens map" bind:this={el} bind:clientWidth={width} bind:clientHeight={height}>
     <canvas bind:this={canvas}></canvas>
     <svg aria-hidden="true" width="100%" height="100%">
+      {#each regionWatermarks as wm}
+        <g class="region-wm" transform="translate({wm.x},{wm.y})">
+          <text class="wm-title" y="-5">{wm.title}</text>
+          <text class="wm-sub" y="10">{wm.sub}</text>
+        </g>
+      {/each}
       {#each labels as m}<text class:cluster-lbl={m.kind === "cluster"} x={m.x} y={m.y} fill={m.kind === "basin" ? "#103c5c" : "#221910"}>{m.text}</text>{/each}
       {#each pins as pin}
         {@const dIdx = pin.point >> 1}
@@ -336,6 +373,8 @@
   text.cluster-lbl { font: 600 12.5px system-ui, sans-serif; letter-spacing: 0.02em; stroke: rgba(255,255,255,0.98); stroke-width: 4px; opacity: 0.96; }
   .region-title { font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0.08em; fill: #0d2b3b; stroke: rgba(255, 255, 255, 0.96); stroke-width: 4px; opacity: 1; }
   .region-sub { font: 500 10px/1 system-ui, sans-serif; fill: #355061; stroke: rgba(255, 255, 255, 0.96); stroke-width: 3.5px; opacity: 0.95; }
+  .wm-title { font: 700 13.5px/1 system-ui, sans-serif; letter-spacing: 0.14em; fill: rgba(15, 48, 66, 0.34); stroke: rgba(255, 255, 255, 0.65); stroke-width: 3.5px; opacity: 1; }
+  .wm-sub { font: 500 10.5px/1 system-ui, sans-serif; letter-spacing: 0.04em; fill: rgba(35, 68, 86, 0.32); stroke: rgba(255, 255, 255, 0.6); stroke-width: 2.8px; opacity: 1; }
   .zoom { position: absolute; left: 10px; top: 8px; display: flex; background: #fffe; border: 1px solid #bfd0d3; border-radius: 5px; }
   .zoom button { font-size: 18px; padding: 3px 9px; min-width: 32px; }
   .zoom button:last-child { font-size: 13px; }

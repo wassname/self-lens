@@ -1,32 +1,25 @@
 <!doctype html>
-<!-- Self-lens explorer shell. UI lives in src/; data in ./datasets/ from scripts/self_lens/export_explorer.py. PI/GPT-6.3 Astra -->
+<!-- Lens Explorer shell: Self-Lens + baseline Jacobian lenses. UI in src/; data in ./datasets/. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Self-lens explorer</title>
+    <title>Lens Explorer — Self-Lens (Qwen3.6-27B)</title>
+    <meta name="description" content="Finding self-stabilising steering modes inside Qwen3.6-27B with long-horizon Jacobian lenses. Click any point on the map to compare steered and default replies." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Lens Explorer — Self-Lens (Qwen3.6-27B)" />
+    <meta property="og:description" content="Finding self-stabilising steering modes inside Qwen3.6-27B with long-horizon Jacobian lenses." />
+    <meta property="og:url" content="https://wassname.github.io/self-lens/" />
+    <meta property="og:image" content="https://raw.githubusercontent.com/wassname/self-lens/main/docs/assets/social_preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="citation_title" content="Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models" />
+    <meta name="citation_author" content="Clark, Michael J." />
+    <meta name="citation_publication_date" content="2026" />
+    <meta name="citation_public_url" content="https://github.com/wassname/self-lens" />
     <link rel="icon" href="data:," />
-    <meta name="citation_title" content="Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models">
-    <meta name="citation_author" content="Clark, Michael J.">
-    <meta name="citation_author_institution" content="AI Safety ANZ">
-    <meta name="citation_publication_date" content="2026">
-    <meta name="citation_public_url" content="https://github.com/wassname/self-lens">
   </head>
   <body>
     <div id="app"></div>
     <script type="module" src="./src/main.js"></script>
-
-<footer style="max-width:960px;margin:1.5rem auto 2rem;padding:0 1rem;font-family:system-ui,sans-serif">
-<details style="margin:.4rem 0">
-  <summary style="cursor:pointer;font-size:.85rem;color:#555">How to cite</summary>
-  <pre style="font-size:.78rem;overflow-x:auto;padding:.6rem;border:1px solid #ddd;border-radius:4px;background:#fafafa;color:#222;margin:.4rem 0">@software{clark2026selflens,
-  author = {Clark, Michael J.},
-  title  = {Self-Lens: Long-Lag Jacobian Lenses for Mapping Self-Steering Modes in Reasoning Models},
-  year   = {2026},
-  url    = {https://github.com/wassname/self-lens}
-}</pre>
-  <p style="font-size:.8rem;color:#555;margin:.2rem 0">Machine-readable metadata: <a href="https://github.com/wassname/self-lens/blob/main/CITATION.cff">CITATION.cff</a></p>
-</details>
-</footer>
   </body>
 </html>
